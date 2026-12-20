@@ -122,9 +122,9 @@ try {
     $shear.Dispose()
     Write-Label '80 STORY CHALLENGES' 71 568 24 'Segoe UI Semibold' $white
     Write-Label '62 CHEAT REQUIREMENTS' 71 601 24 'Segoe UI Semibold' $slate
-    Write-Label 'HUD PREVIEW' 882 132 19 'Segoe UI Semibold' $slate
-    Write-Widget 'best' 678 168 1.39
-    Write-Widget 'combat' 678 378 1.39
+    Write-Label 'COMPACT HUD   /   v0.3.0' 817 116 19 'Segoe UI Semibold' $slate
+    Write-Widget 'compact' 675 156 1.56
+    Write-Widget 'combat' 675 435 1.56
     $dest = New-Item -Path (Join-Path $root 'workshop') -ItemType Directory -Force
     $bitmap.Save((Join-Path $dest.FullName 'thumbnail.png'), [Imaging.ImageFormat]::Png)
 } finally { $graphics.Dispose(); $bitmap.Dispose() }

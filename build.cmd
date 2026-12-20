@@ -18,11 +18,11 @@ call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul || goto compiler
 :compile
 set FLAGS=/nologo /std:c++17 /EHsc /O2 /MT /W4 /WX /utf-8 /permissive- /DNOMINMAX /I"src" /I"%KEROSENE_SDK%\include" /I"%KEROSENE_SDK%\sdk\vicehook\inc" /Fo:build\
 lib.exe /NOLOGO /MACHINE:X64 /DEF:"%KEROSENE_SDK%\sdk\vicehook\ViceHook.def" /OUT:build\ViceHook.lib || exit /b 1
-cl.exe %FLAGS% /LD src\main.cpp src\coach.cpp src\catalog.cpp src\book.cpp src\game.cpp src\hud.cpp src\store.cpp build\ViceHook.lib /Fe:build\ChallengeCoach.asi /link /NOLOGO /INCREMENTAL:NO /Brepro || exit /b 1
+cl.exe %FLAGS% /LD src\main.cpp src\coach.cpp src\catalog.cpp src\book.cpp src\game.cpp src\kills.cpp src\hud.cpp src\store.cpp build\ViceHook.lib /Fe:build\ChallengeCoach.asi /link /NOLOGO /INCREMENTAL:NO /Brepro || exit /b 1
 if /I not "%~1"=="test" exit /b 0
 if not exist build\sim mkdir build\sim
 cl.exe %FLAGS% /LD tests\vicehook.cpp /Fe:build\sim\ViceHook.dll /link /NOLOGO /IMPLIB:build\sim\sim.lib || exit /b 1
-cl.exe %FLAGS% tests\tests.cpp tests\integration.cpp build\coach.obj build\book.obj build\catalog.obj build\store.obj build\sim\sim.lib /Fe:build\sim\tests.exe /link /NOLOGO || exit /b 1
+cl.exe %FLAGS% tests\tests.cpp tests\integration.cpp tests\kill_tests.cpp build\coach.obj build\book.obj build\catalog.obj build\kills.obj build\store.obj build\sim\sim.lib /Fe:build\sim\tests.exe /link /NOLOGO || exit /b 1
 copy /y build\ChallengeCoach.asi build\sim\ChallengeCoach.asi >nul || exit /b 1
 build\sim\tests.exe
 exit /b %errorlevel%

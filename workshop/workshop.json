@@ -3,7 +3,7 @@
   "type": "addon",
   "name": "Challenge Coach",
   "author": "Maxello1",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "category": "Player",
   "api": 3,
   "min_kerosene": "0.13.5",
@@ -11,8 +11,8 @@
     "larp"
   ],
   "summary": "Track wanted stars and attempts live. Browse 80 story challenges and 62 cheat requirements with timers, measurements, manual logs and personal bests.",
-  "description": "Reach six stars and Migraine starts timing. Drop to five at 5:12 and Coach shows the 48 seconds you missed. Follow three-star escapes, measure jumps or pin a goal from All challenges. Bind Log pinned progress for quick entries such as kills and medals. Story totals feed the five, ten and all-80 rewards.\n\nWanted and movement data use game signals. Many conditions require manual logging or confirmation. Practice mode keeps separate session records. Only GTA can confirm an unlock.\n\nWindows x64, offline GTA VI Xbox Series 1.0.2.1, ViceHook and optionally Kerosene API 1.3. Main target is VODKA 0.8.1. With ViceHook alone press Alt+C. Tested in offline simulations. Live game verification pending.",
-  "changelog": "Reads wanted events and cross-checks stars with ViceHook. Shows the detected level, adds a choice of sources, adds the 142-entry catalogue and keeps existing records.",
+  "description": "Reach six stars and Migraine starts timing. Drop to five at 5:12 and Coach shows the 48 seconds you missed. Follow three-star escapes, measure jumps or pin a goal from All challenges. Bind Log pinned progress for missed kills and manual entries such as medals. Story totals feed the five, ten and all-80 rewards.\n\nWanted and movement data use game signals. Many conditions require manual logging or confirmation. Practice mode keeps separate session records. Only GTA can confirm an unlock.\n\nWindows x64, offline GTA VI Xbox Series 1.0.2.1, ViceHook and optionally Kerosene API 1.3. Main target is VODKA 0.8.1. With ViceHook alone press Alt+C. Tested in offline simulations. Live game verification pending.",
+  "changelog": "Compact HUD, brief completion checks, saved progress, automatic enemy kill estimates and new vehicle and throwable tracking. Warm-up stops at 30 seconds. Finished goals stay off the HUD.",
   "tags": [
     "challenges",
     "wanted level",

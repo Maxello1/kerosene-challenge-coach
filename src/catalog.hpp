@@ -8,14 +8,18 @@ struct Coach;
 struct Sample;
 enum class Result : std::uint32_t;
 using U32 = std::uint32_t;
+constexpr U32 successMs = 2800;
 
 // Stable order on disk. First eight groups are GTA's story categories.
 enum EntryId : unsigned {
+    speedKills = 0, meleeCombat = 1, driveBys = 4, gators = 60,
     copCar = 14, copTow = 17, roadTrip = 28, footTravel = 31, cyclist = 32, swimmer = 33,
     nestEgg = 49, wheelie = 71, throttled = 73, bridge = 74, topSpeed = 75,
     storyCount = 80, heat = 85, wantedLevel = 86, blast20 = 90, blast100 = 92,
     silver = 95, bronze = 96, goldMedals = 97, watches10 = 123, watches20 = 124,
-    sixStars = 134, superJump = 141, entryCount = 142
+    sixStars = 134, superJump = 141, entryCount = 142,
+    focusKills = 87, grenades = 88, meleeKills = 89, molotovs = 91, vehicleKills = 98,
+    bulldozer = 112, ambulance = 114, pumper = 115, ridgway = 140
 };
 struct Group { const char* name; unsigned start, size; };
 inline constexpr Group groups[]{
@@ -53,12 +57,18 @@ inline constexpr const char* bookLabels[]{"Log progress", "Subtract progress", "
 struct Book {
     Journal saved, practice;
     bool dirty{}, training{};
+    bool hidden{}, autoKills{};
+    U32 recap{};
     std::string alert;
     unsigned focus() const { return saved.focus; }
     bool pinned() const { return focus() < entryCount; }
     bool wants(unsigned i) const;
     void landed(U32 cm);
     bool needsVehicle() const;
+    bool needsKills() const;
+    bool needsModel() const;
+    bool needsAmmo() const;
+    void restored();
     void select(unsigned id);
     void mode(bool value);
     void interrupt(Result why);
@@ -87,6 +97,7 @@ private:
     const Journal& journal() const { return training ? practice : saved; }
     Progress& row(unsigned id);
     void record(unsigned id, U32 value);
+    void detected(unsigned count);
     void stop(const char* reason);
     void begin();
     void addDistance(double metres);

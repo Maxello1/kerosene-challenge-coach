@@ -7,6 +7,18 @@ namespace cc {
 namespace {
 // Read-only ViceHook calls. IDs from SDK 0.20.0 / GTA VI NativeDB build 1794606036.
 constexpr uint64_t wantedScore = 0xB7E09B7422A029FE;
+constexpr uint64_t modelKey = 0x6DEF2C9A2589560C, currentWeapon = 0x465FE2ABC5781BB4,
+    ammoType = 0xCD94608B80152C74, ammoByType = 0xAA86B93EC62DDFCE;
+
+bool bicycle(uint64_t model) {
+    // Kerosene model keys for BMX, Cruiser, Crusher, Scorcher, Aerobike, Lombike and Erode.
+    switch (model) {
+    case 0x70D54E4D43616BCBull: case 0xC90B5928E300DA7Full: case 0x475005FA83394E3Eull:
+    case 0xB8A9409BD69C586Cull: case 0xC6886898E7AAE4AFull: case 0x51FE21298AB08763ull:
+    case 0x80E3E11FE143AFD4ull: return true;
+    default: return false;
+    }
+}
 constexpr uint64_t dayOfMonth = 0x3ABB7F5A20D02869, month = 0x86154E53D2BB1703,
     entityHealth = 0x158C3F087DC97878, swimming = 0xED6A4B3D621CD89C, bike = 0x94C74948338D2A83,
     entitySpeed = 0x5ACC207E04945AEF, reloading = 0x739BA6AEDB4EFF39, statInt = 0x37FD10C1898043D5,
@@ -118,7 +130,15 @@ Sample Game::read(U32 time, bool wantJump, const Book& book) {
         }
         if (hasHealth && (flags & noDamage)) s.health = vh::invoke<int>(entityHealth, p);
         if (hasSwimming && (id == swimmer || id == footTravel)) s.swimming = vh::invoke<bool>(swimming, p);
-        if (hasBike && id == cyclist) s.bike = vh::invoke<bool>(bike, p);
+        if (hasBike && !hasModel && id == cyclist) s.bike = vh::invoke<bool>(bike, p);
+        if (hasAmmo && book.needsAmmo()) {
+            s.throwable = id == grenades ? 0xC24E18BFu : 0x517AB3F0u;
+            alignas(16) uint64_t weapon[2]{};
+            vh::invoke<uint64_t>(currentWeapon, p, weapon, 0, FALSE);
+            s.equipped = static_cast<U32>(weapon[0]);
+            const auto type = vh::invoke<U32>(ammoType, p, s.throwable);
+            if (type) s.rounds = vh::invoke<int>(ammoByType, p, type);
+        }
         if (hasReload && id == 7) s.reloading = vh::invoke<bool>(reloading, p);
         if (hasFall && (id == 83 || id == 84 || id == 77)) {
             s.falling = vh::invoke<bool>(falling, p);
@@ -140,6 +160,10 @@ Sample Game::read(U32 time, bool wantJump, const Book& book) {
         if (present(v) && vh::invoke<Entity>(occupant, v, -1) == p) {
             mover = v;
             s.driverVehicle = {v.a, v.b};
+            if (hasModel && (book.needsModel() || id == cyclist)) {
+                s.vehicleModel = vh::invoke<uint64_t>(modelKey, v);
+                s.bike = bicycle(s.vehicleModel);
+            }
             if (hasSpeed && (id == throttled || id == topSpeed || id == copTow || id == wheelie)) {
                 const float speedReading = vh::invoke<float>(entitySpeed, v);
                 if (std::isfinite(speedReading) && speedReading >= 0 && speedReading <= 500) s.speedMps = speedReading;
@@ -169,6 +193,9 @@ bool Game::ready() {
         if (!nativeExists(id)) { status = "Missing game native"; return false; }
     }
     hasIndex = nativeExists(playerIndex) != FALSE;
+    hasPool = getHookFeature("worldGetAll") > 0;
+    hasAmmo = nativeExists(currentWeapon) && nativeExists(ammoType) && nativeExists(ammoByType);
+    hasModel = nativeExists(modelKey) != FALSE;
     hasScore = nativeExists(wantedScore) != FALSE;
     hasArrest = nativeExists(arrest) != FALSE;
     hasCuffs = nativeExists(cuffed) != FALSE;
@@ -199,7 +226,20 @@ void Game::poll(Coach& coach, bool force) {
     if (!force && sampled && now - lastRead < interval) return;
     lastRead = now;
     sampled = true;
-    const auto s = read(now, trackJump, coach.book);
+    auto s = read(now, trackJump, coach.book);
+    const unsigned id = coach.book.focus();
+    if (lastFocus != id || !coach.havePrev) observer.reset();
+    lastFocus = id;
+    const auto batch = observer.poll(s, hasPool && coach.book.needsKills(), id == gators);
+    s.killSignal = batch.available && observer.supports(id);
+    switch (id) {
+    case speedKills: s.kills = batch.enemies; break;
+    case meleeCombat: case meleeKills: s.kills = batch.melee; break;
+    case focusKills: s.kills = batch.headshots; break;
+    case vehicleKills: s.kills = batch.vehicle; break;
+    case driveBys: s.kills = batch.driveBy; break;
+    case gators: s.kills = batch.alligators; break;
+    }
     coach.sample(s);
     status = s.dead ? "Player died" : s.arrested ? "Arrested" :
              s.player.valid() && s.wanted < 0 ? "No star signal" : !coach.havePrev ? "Waiting for story" :

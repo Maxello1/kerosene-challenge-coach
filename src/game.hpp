@@ -1,5 +1,6 @@
 #pragma once
 #include "coach.hpp"
+#include "kills.hpp"
 
 namespace cc {
 class Game {
@@ -17,6 +18,9 @@ public:
     bool canJump{};
 private:
     bool checked{}, supported{}, sampled{};
+    bool hasPool{}, hasAmmo{}, hasModel{};
+    unsigned lastFocus{entryCount};
+    KillTracker observer;
     bool hasIndex{}, hasScore{}, hasArrest{}, hasCuffs{}, hasFade{}, hasCoords{}, hasFoot{};
     int pending{-1}, lastLevel{-2}, lastEvent{-1};
     int stars(U32 time, Ref player);

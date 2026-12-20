@@ -14,24 +14,62 @@ std::string bestText(const Coach& c, unsigned i) {
     const auto& r = c.stats().records[i];
     if (i == tour) return count(c.stats().visits(), placeCount);
     if (!r.best) return "--";
+    if (i == warmup) return clockText(std::min(r.best, goals[warmup].targetMs));
     return i == jumps ? distanceText(r.best / 100.f) : clockText(r.best);
 }
 bool show(const Coach& c, unsigned i) {
     if (!c.pinned(i)) return false;
     if (i == jumps && !c.profile.pinned(i)) return false;
     const auto& r = c.runs[i];
-    if (r.recap || r.active) return true;
-    if (i == migraine && c.havePrev && c.prev.wanted > 0) return true;
+    if (r.recap) return true;
+    if (c.completed(i) || r.scored) return false;
+    if (r.active) return true;
+    if (i == migraine && !r.blocked && c.havePrev && c.prev.wanted > 0) return true;
     if (i == jumps) return c.flight.flying && c.flight.age >= 250;
     if (i == tour) return c.havePrev && !c.prev.wanted && c.nearby.index >= 0;
     return false;
 }
 bool showBook(const Coach& c) {
-    if (!c.book.pinned()) return false;
-    if (c.book.wants(migraine) && show(c, migraine)) return false;
-    if (c.book.wants(escapes) && show(c, escapes)) return false;
+    const auto& b = c.book;
+    if (!b.pinned() || b.hidden || (b.done(b.focus()) && !b.recap)) return false;
+    // A linked requirement and the original pin may finish on the same tick.
+    if (b.focus() == sixStars && show(c, migraine)) return false;
+    if ((b.focus() == heat || b.focus() == wantedLevel) && show(c, escapes)) return false;
     return true;
 }
+bool success(Result why) { return why == Result::target || why == Result::visited; }
+
+// Keep widget bounds and painting in sync even when a result replaces a live
+// row without changing the total number of rows. A catalogue pin uses goalCount.
+enum class Shape { full, compact, complete, ended };
+constexpr float gap = 5, compactHeight = 58, completeHeight = 36, endedHeight = 46;
+float heightOf(Shape shape) {
+    if (shape == Shape::complete) return completeHeight;
+    if (shape == Shape::ended) return endedHeight;
+    return shape == Shape::compact ? compactHeight : cardHeight;
+}
+struct Layout {
+    struct Item { unsigned id; Shape shape; };
+    std::array<Item, goalCount + 1> items{};
+    unsigned size{};
+    float height{};
+
+    explicit Layout(const Coach& c) {
+        if (!c.enabled || !c.profile.hud) return;
+        if (showBook(c)) add(goalCount, c.book.recap, c.book.done(c.book.focus()));
+        for (unsigned i = 0; i < goalCount; ++i) {
+            if (show(c, i)) add(i, c.runs[i].recap, success(c.stats().records[i].why));
+        }
+        for (unsigned i = 0; i < size; ++i) {
+            auto& shape = items[i].shape;
+            if (size > 1 && shape == Shape::full) shape = Shape::compact;
+            height += heightOf(shape) + (i ? gap : 0);
+        }
+    }
+    void add(unsigned id, U32 recap, bool met) {
+        items[size++] = {id, !recap ? Shape::full : met ? Shape::complete : Shape::ended};
+    }
+};
 
 struct Card {
     std::string name, status, value, detail, record, hint;
@@ -64,13 +102,13 @@ Card makeCard(const Coach& c, unsigned i) {
     const auto& stats = c.stats();
     const auto& r = stats.records[i];
     const bool recap = run.recap != 0;
-    const bool success = r.why == Result::target || r.why == Result::visited;
+    const bool met = success(r.why);
     Card card;
     card.name = goals[i].name;
     if (goals[i].stars && c.havePrev) card.stars = static_cast<unsigned>(c.prev.wanted);
-    card.status = recap ? (success ? "TARGET MET" : "ENDED") : (run.scored ? "TARGET MET" : "VALID");
-    card.color = recap && !success ? coral : run.scored || (recap && success) ? gold : mint;
-    card.record = "Best  " + bestText(c, i);
+    card.status = recap ? (met ? "TARGET MET" : "ENDED") : "VALID";
+    card.color = recap && !met ? coral : mint;
+    if (r.best) card.record = "Best  " + bestText(c, i);
     card.hint = reason(r.why);
     const U32 value = recap ? r.last : run.elapsed;
     card.value = clockText(value);
@@ -96,7 +134,6 @@ Card makeCard(const Coach& c, unsigned i) {
         card.detail = count(r.hits, target);
         if (r.hits >= 50) card.detail = to_string(r.hits) + " clear";
         card.progress = std::min(1.f, r.hits / static_cast<float>(target));
-        if (recap && success) card.hint = "Escaped  /  Current streak " + to_string(stats.streak);
         if (!recap) {
             card.hint = "Lose the stars without reaching four";
             if (!c.prev.wanted) {
@@ -112,7 +149,7 @@ Card makeCard(const Coach& c, unsigned i) {
         if (!recap) {
             card.status = c.flight.landed ? "LANDING" : "IN AIR";
             card.hint = "Settle on all wheels in the same vehicle";
-        } else if (success) card.hint = "Landed  /  " + to_string(c.flight.chain) + " in this vehicle";
+        } else if (met) card.status = "Landed";
     } else {
         card.value = count(stats.visits(), placeCount);
         card.detail = "visited";
@@ -125,7 +162,7 @@ Card makeCard(const Coach& c, unsigned i) {
         else if (c.nearby.dwell) card.hint = "Stay on foot for " + clockText(clearMs - c.nearby.dwell, true);
         else card.hint = c.prev.onFoot ? c.suggestion() : "Step out and stay on foot for 3 seconds";
     }
-    if (c.practice) card.status = "PRACTICE  /  " + card.status;
+    if (c.practice) card.status = (recap || i == escapes ? "P / " : "PRACTICE / ") + card.status;
     return card;
 }
 
@@ -157,64 +194,106 @@ struct Canvas {
         }
         KeroTextStyleV1 st = KEROSENE_TEXT_STYLE(size, color);
         st.font = font;
+        // The narrowest fields may contain a long localized goal or amount.
+        // Fit text before applying the final ellipsis guard.
+        if (str.size() > 8 && KEROSENE_API_HAS(api, measure_text) && api->measure_text) {
+            float measuredHeight{};
+            const float length = api->measure_text(api->context, str.c_str(), &st, &measuredHeight);
+            if (length > max) st.font_size = std::max(12.f, size * max / length);
+        }
         st.flags = KEROSENE_TEXT_ELLIPSIS | KEROSENE_TEXT_MIDDLE | (right ? KEROSENE_TEXT_RIGHT : 0);
         st.max_width = max;
         api->draw_text_ex(api->context, x, top + y, str.c_str(), &st);
     }
-    void star(float x, float y) const {
-        constexpr float pts[]{0,-7, 2,-2.3f, 7,-2.3f, 3,1, 4.5f,6, 0,3.2f, -4.5f,6, -3,1, -7,-2.3f, -2,-2.3f};
-        float xy[20];
-        for (int i = 0; i < 20; i += 2) {
+    template<size_t N> void icon(float x, float y, const float (&pts)[N], U32 color) const {
+        float xy[N];
+        for (size_t i = 0; i < N; i += 2) {
             xy[i] = api ? x + pts[i] : (left + x + pts[i]) / 1920;
             xy[i+1] = (top + y + pts[i+1]) / (api ? 1.f : 1080.f);
         }
-        if (api) api->draw_poly(api->context, xy, 10, gold);
-        else drawPoly(xy, 10, gold);
+        if (api) api->draw_poly(api->context, xy, static_cast<U32>(N / 2), color);
+        else drawPoly(xy, static_cast<int>(N / 2), color);
     }
-    void draw(const Card& v) const {
-        box(0, 0, width, cardHeight, 0x0d1524ed, 11);
-        box(0, 16, 4, 17, v.color, 2);
-        text(17, 24, v.name, v.name.size() > 19 ? 16.f : 18.f, white, v.stars ? 167.f : 190.f);
-        const float starX = v.name == "Three-star escapes" ? 186.f : 110.f;
-        for (unsigned i = 0; i < v.stars; ++i) star(starX + 16 * i, 24);
-        text(367, 24, v.status, 15, v.color, v.stars ? std::min(151.f, 365.f - starX - 16.f * v.stars) : 151.f, true, KEROSENE_FONT_CONDENSED);
-        text(16, 61, v.value, v.value.size() > 6 ? 26.f : 39.f, white, 115, false, KEROSENE_FONT_CONDENSED);
-        text(137, 63, v.detail, 19, v.color, 106, false, KEROSENE_FONT_SEMICONDENSED);
-        text(367, 63, v.record, 17, muted, 120, true, KEROSENE_FONT_SEMICONDENSED);
-        box(17, 90, 350, 5, dim, 2);
-        box(17, 90, 350 * v.progress, 5, v.color, 2);
-        if (v.hint.size() <= 45) text(17, 115, v.hint, 16, muted, 350);
-        else {
-            const auto split = v.hint.rfind(' ', 54);
-            text(17, 106, v.hint.substr(0, split), 14, muted, 350, false, KEROSENE_FONT_SEMICONDENSED);
-            if (split != std::string::npos) text(17, 123, v.hint.substr(split + 1), 14, muted, 350, false, KEROSENE_FONT_SEMICONDENSED);
+    void tick(float x, float y) const {
+        constexpr float path[]{-8,-1, -6,-3, -2,1, 6,-7, 8,-5, -2,5};
+        icon(x, y, path, mint);
+    }
+    void header(const Card& v, float y, U32 accent) const {
+        constexpr float star[]{0,-6, 1.6f,-2, 5.8f,-2, 2.5f,.8f, 3.8f,5, 0,2.7f, -3.8f,5, -2.5f,.8f, -5.8f,-2, -1.6f,-2};
+        const float starX = v.name.size() > 10 ? 167.f : 100.f;
+        const float titleWidth = v.stars ? starX - 25 : 198.f;
+        const float statusWidth = v.stars ? width - 18 - starX - 13 * v.stars : 104.f;
+        text(14, y, v.name, v.name.size() > 19 ? 15.f : 16.f, white, titleWidth);
+        for (unsigned i = 0; i < v.stars; ++i) icon(starX + 13 * i, y, star, gold);
+        text(width - 14, y, v.status, 15, accent, statusWidth, true, KEROSENE_FONT_CONDENSED);
+    }
+    void draw(const Card& v, Shape shape, unsigned id) const {
+        constexpr float inset = 14, right = width - inset, span = width - 2 * inset;
+        constexpr int semi = KEROSENE_FONT_SEMICONDENSED;
+        const bool compact = shape == Shape::compact;
+        box(0, 0, width, heightOf(shape), 0x0b1524dd, 8);
+        if (shape == Shape::complete) {
+            tick(18, 19);
+            const bool showValue = id < goalCount;
+            text(36, 18, v.name, 16, white, showValue ? 148.f : 203.f);
+            if (showValue) text(240, 18, id == escapes ? v.detail : v.value, 16, muted, 54, true, semi);
+            text(right, 18, v.status, 15, mint, 78, true, KEROSENE_FONT_CONDENSED);
+            return;
+        }
+        if (shape == Shape::ended) {
+            header(v, 13, coral);
+            const bool shortfall = id < goalCount && goals[id].targetMs;
+            text(inset, 33, v.hint, 15, muted, shortfall ? 174.f : span, false, semi);
+            if (shortfall) text(right, 33, v.value + "  /  " + v.detail, 15, coral, 128, true, semi);
+            return;
+        }
+
+        header(v, compact ? 14.f : 17.f, v.color);
+        const float y = compact ? 36.f : 43.f;
+        if (compact && id == tour) {
+            text(inset, y, v.hint, 15, white, 205, false, semi);
+        } else {
+            const float size = v.value.size() > 6 ? 21.f : compact ? 24.f : 32.f;
+            text(inset, y, v.value, size, white, 95, false, KEROSENE_FONT_CONDENSED);
+            text(116, y, v.detail, compact ? 16.f : 18.f, v.color, 99, false, semi);
+        }
+        text(right, y, v.record, 16, muted, 101, true, semi);
+        const float barY = compact ? 50.f : 63.f;
+        box(inset, barY, span, 3, dim, 1.5f);
+        box(inset, barY, span * std::clamp(v.progress, 0.f, 1.f), 3, v.color, 1.5f);
+        if (compact) return;
+        if (v.hint.size() <= 43) {
+            text(inset, 86, v.hint, 15, muted, span, false, semi);
+        } else {
+            const auto split = v.hint.rfind(' ', v.hint.size() / 2 + 5);
+            text(inset, 78, v.hint.substr(0, split), 14, muted, span, false, semi);
+            if (split != std::string::npos) text(inset, 95, v.hint.substr(split + 1), 14, muted, span, false, semi);
         }
     }
 };
 } // namespace
 
-unsigned cards(const Coach& c) {
-    if (!c.enabled || !c.profile.hud) return 0;
-    unsigned n = showBook(c) ? 1u : 0u;
-    for (unsigned i = 0; i < goalCount; ++i) if (show(c, i)) ++n;
-    return n;
-}
+unsigned cards(const Coach& c) { return Layout(c).size; }
+float hudHeight(const Coach& c, bool preview) { return preview ? cardHeight : Layout(c).height; }
 
-void drawHud(const KeroseneApiV1* api, const Coach& c, bool preview) {
-    Canvas panel{api, 1492, api ? 0.f : 202.f};
+void drawHud(const KeroseneApiV1* api, const Coach& c, bool preview, float frameHeight) {
+    Canvas panel{api, 1920.f - width - 44.f, api ? 0.f : 202.f};
     if (preview) {
-        panel.draw({"Migraine", "PREVIEW", "5:12", "0:48 left", "Best  5:25", "Hold six stars for 6:00", 312.f/360, 6, mint});
+        const Card sample{"Migraine", "PREVIEW", "5:12", "0:48 left", "Best  5:25", "Hold six stars for 6:00", 312.f/360, 6, mint};
+        // The widget editor may have retained a short result's dimensions.
+        if (frameHeight > 0 && frameHeight < compactHeight) {
+            panel.box(0, 0, width, frameHeight, 0x0b1524dd, 8);
+            panel.header(sample, frameHeight / 2, mint);
+        } else {
+            panel.draw(sample, frameHeight > 0 && frameHeight < cardHeight ? Shape::compact : Shape::full, migraine);
+        }
         return;
     }
-    if (!cards(c)) return;
-    if (showBook(c)) {
-        panel.draw(bookCard(c));
-        panel.top += rowHeight;
-    }
-    for (unsigned i = 0; i < goalCount; ++i) {
-        if (!show(c, i)) continue;
-        panel.draw(makeCard(c, i));
-        panel.top += rowHeight;
+    const Layout layout(c);
+    for (unsigned row = 0; row < layout.size; ++row) {
+        const auto& item = layout.items[row];
+        panel.draw(item.id == goalCount ? bookCard(c) : makeCard(c, item.id), item.shape, item.id);
+        panel.top += heightOf(item.shape) + gap;
     }
 }
 
@@ -223,6 +302,7 @@ std::string info(const Coach& c, unsigned i, unsigned field) {
     const auto& run = c.runs[i];
     switch (field) {
     case current:
+        if (c.completed(i)) return "Completed";
         if (!c.pinned(i)) return "Off";
         if (i == jumps) return c.flight.flying ? distanceText(c.flight.cm / 100.f) : to_string(c.flight.chain) + " in vehicle";
         if (i == tour) return c.suggestion();
@@ -253,7 +333,10 @@ void drawMenu(const Coach& c, int selected, const char* status, const char* stor
         if (i == selected) menu.box(12, y - 18, 440, 36, 0x264958ff);
         const bool pin = i < goalCount;
         menu.text(22, y, pin ? goals[i].name : actions[i - goalCount], 19, white, pin ? 300.f : 412.f);
-        if (i <= notices) {
+        if (pin && c.completed(i)) {
+            menu.tick(371, y);
+            menu.text(442, y, c.profile.pinned(i) ? "Done" : "Replay", 18, mint, 60, true);
+        } else if (i <= notices) {
             const bool on = pin ? c.profile.pinned(i) : i == tracking ? c.enabled : i == training ? c.practice :
                             i == display ? c.profile.hud != 0 : c.profile.alerts != 0;
             menu.text(442, y, on ? (pin ? "Pinned" : "On") : "Off", 18, on ? mint : muted, 95, true);
@@ -288,7 +371,8 @@ void drawBook(const Coach& c, unsigned selection, unsigned line) {
     menu.text(22, 120, count(selection - group.start + 1, group.size), 18, muted, 95);
     menu.text(530, 120, std::string("<  ") + catalog[selection].name + "  >", 19, blue, 380, true);
     menu.text(22, 156, "Pin selection", 19, white, 220);
-    menu.text(530, 156, b.progress(selection), 18, b.done(selection) ? gold : mint, 275, true);
+    if (b.done(selection)) menu.tick(519, 156);
+    menu.text(b.done(selection) ? 496.f : 530.f, 156, b.progress(selection), 18, mint, 250, true);
     for (unsigned i = 0; i < bookActions; ++i) {
         const float y = 192.f + i * 36;
         menu.text(22, y, bookLabels[i], 19, white, 280);

@@ -22,13 +22,28 @@ U32 runMetres(unsigned id) { return id == copTow ? 1610u : 403u; }
 }
 
 bool Book::wants(unsigned i) const {
+    if (!pinned() || done(focus())) return false;
     return (i == migraine && focus() == sixStars) ||
            (i == escapes && (focus() == heat || focus() == wantedLevel)) ||
            (i == jumps && jumpLimit(focus()));
 }
 bool Book::needsVehicle() const {
-    if (!pinned()) return false;
-    return (catalog[focus()].flags & driver) || focus() == cyclist || focus() == topSpeed || wants(jumps);
+    if (!pinned() || done(focus())) return false;
+    return (catalog[focus()].flags & driver) || focus() == cyclist || focus() == topSpeed || wants(jumps)
+           || needsModel() || needsKills();
+}
+bool Book::needsKills() const {
+    switch (focus()) {
+    case speedKills: case meleeCombat: case driveBys: case gators: case focusKills: case meleeKills: case vehicleKills:
+        return !done(focus());
+    default: return false;
+    }
+}
+bool Book::needsModel() const {
+    return focus() == bulldozer || focus() == ambulance || focus() == pumper || focus() == ridgway;
+}
+bool Book::needsAmmo() const {
+    return (focus() == grenades || focus() == molotovs) && !done(focus());
 }
 
 Progress& Book::row(unsigned id) { return (training ? practice : saved).entries[id]; }
@@ -60,12 +75,33 @@ void Book::record(unsigned id, U32 amount) {
     if (!training && (!distance || amount / 100 != before / 100 || !amount || amount == goal)) dirty = true;
     if (id == focus() && amount == goal) {
         running = false;
+        hidden = false;
+        recap = successMs;
         last.clear();
-        alert = std::string(catalog[id].name) + " / Local goal met. Check GTA Progress.";
+        alert.clear();
+    } else if (id == focus() && before == goal) {
+        hidden = false;
+        recap = 0;
     }
 }
 
+void Book::detected(unsigned count) {
+    if (!count || done(focus())) return;
+    if (!running && catalog[focus()].guarded()) {
+        begin();
+        fresh = false; // The current sample is the start of this timed window.
+    }
+    record(focus(), value(focus()) + count);
+}
+void Book::restored() {
+    recap = 0;
+    autoKills = false;
+    hidden = pinned() && (done(focus()) ||
+        (catalog[focus()].guarded() && journal().entries[focus()].best && !value(focus())));
+}
 void Book::begin() {
+    hidden = false;
+    recap = 0;
     running = fresh = true;
     timer = 0;
     fraction = 0;
@@ -75,7 +111,9 @@ void Book::stop(const char* cause) {
     if (pinned() && running && !done(focus()) && catalog[focus()].guarded()) {
         record(focus(), 0);
         last = cause;
-        alert = std::string(catalog[focus()].name) + " / " + last;
+        hidden = false;
+        recap = 4500;
+        alert.clear();
     }
     running = fresh = false;
     timer = peak = candidate = stationary = 0;
@@ -88,14 +126,22 @@ void Book::interrupt(Result why) {
 void Book::mode(bool value) {
     stop("Mode changed");
     training = value;
+    restored();
     last.clear();
     alert.clear();
     bankRead = false;
 }
 void Book::select(unsigned id) {
-    if (id > entryCount || id == focus()) return;
+    if (id > entryCount) return;
+    if (id == focus()) {
+        if (pinned() && !done(id) && hidden) { hidden = false; last.clear(); }
+        return;
+    }
     stop("Unpinned");
     saved.focus = id;
+    recap = 0;
+    hidden = pinned() && done(id);
+    autoKills = false;
     dirty = true;
     last.clear();
     alert.clear();
@@ -135,6 +181,7 @@ void Book::action(BookAction a) {
         return;
     }
     if (a == restartRun) {
+        if (done(id)) { alert = "Completed / Use Subtract progress to correct"; return; }
         if (e.rule == minutes) {
             if (running) { stop("Paused"); alert = "Paused / Whole minutes saved"; }
             else if (!done(id)) { begin(); alert = "Timing / Press Start again to pause"; }
@@ -166,6 +213,7 @@ void Book::action(BookAction a) {
     const U32 amount = a == markDone || (id == topSpeed && a == logOne) ? e.goal :
                        a == minusOne ? before - std::min(before, step) : std::min(e.goal, before + step);
     last.clear();
+    if (!done(id)) { hidden = false; recap = 0; }
     record(id, amount);
     if (amount > before && a == logOne && id == bridge) record(superJump, value(superJump) + 1);
     if (id == blast20 || id == blast100 || id == watches10 || id == watches20) {
@@ -197,6 +245,10 @@ void Book::addDistance(double metresMoved) {
 }
 
 void Book::sample(const Coach& c, const Sample& now, U32 dt) {
+    if (recap) {
+        recap -= std::min(dt, recap);
+        if (!recap) hidden = true;
+    }
     sync(c);
     day = now.day;
     validVehicle = now.driverVehicle.valid();
@@ -228,8 +280,27 @@ void Book::sample(const Coach& c, const Sample& now, U32 dt) {
             timer -= 60000;
             record(id, value(id) + 1);
         }
-        if (e.seconds && timer >= e.seconds * 1000) { stop("Time expired"); return; }
+        if (e.seconds && timer >= e.seconds * 1000) {
+            stop("Time expired");
+            if (!now.kills) return;
+        }
     }
+    if (needsKills()) {
+        autoKills = now.killSignal;
+        if (autoKills && (id != driveBys || validVehicle)) detected(now.kills);
+        if (id == meleeCombat && now.kills && autoKills)
+            record(meleeKills, value(meleeKills) + now.kills);
+    }
+    if (needsModel() && validVehicle) {
+        // Full 64-bit model keys. Police variants need extra context and stay manual.
+        const auto m = now.vehicleModel;
+        if ((id == bulldozer && m == 0xDB4399E43A1C19DEull) || (id == ambulance && m == 0x4987C27AFC041E6Dull) ||
+            (id == pumper && m == 0x9F174535F0776A5Bull) || (id == ridgway && m == 0x4F0A932DE35A0E73ull))
+            detected(1);
+    }
+    if (needsAmmo() && now.throwable && now.throwable == old.throwable && now.rounds >= 0 &&
+        old.rounds == now.rounds + 1 && (now.equipped == now.throwable || old.equipped == now.throwable))
+        detected(1);
     if (id == copCar && running) record(id, timer / 1000);
     if (e.rule == measuredRun && running && candidate < runMetres(id)) {
         stationary = now.speedMps >= 0 && now.speedMps < .2f ? stationary + dt : 0;
@@ -269,7 +340,7 @@ void Book::sample(const Coach& c, const Sample& now, U32 dt) {
     if (id == footTravel && now.onFoot && old.onFoot && !now.swimming && !old.swimming && d <= dt * .018f)
         addDistance(d);
     if (id == swimmer && now.swimming && old.swimming && d <= dt * .014f) addDistance(d);
-    if (id == cyclist && running && same && now.bike && old.bike && d <= dt * .05f) addDistance(d);
+    if (id == cyclist && same && now.bike && old.bike && d <= dt * .05f) addDistance(d);
     if (id == throttled && running && same && old.speedMps > 44.704f && d <= dt * .17f)
         addDistance(d);
 }
@@ -298,6 +369,7 @@ std::string Book::status() const {
     if (!running && (e.flags & startFirst)) return "START RUN";
     if (e.seconds && running) return clockText(e.seconds * 1000 - timer, true) + " LEFT";
     if (e.rule == bank && !bankRead) return "Manual log";
+    if (needsKills()) return autoKills ? "Auto + log" : "Manual log";
     return method(focus());
 }
 std::string Book::detail() const {
@@ -316,6 +388,7 @@ std::string Book::hint() const {
     const unsigned id = focus();
     if (done(id)) return "Logged locally / Check Progress in GTA";
     if (!last.empty() && !running) return last + " / Try again";
+    if (id == speedKills && !autoKills) return "Log 3 enemy kills in 30 seconds with your shortcut";
     if (jumpLimit(id) && candidate >= jumpLimit(id)) return "Confirm location with Log progress";
     if (catalog[id].rule == measuredRun && candidate >= runMetres(id)) return "Confirm conditions with Log progress";
     if (id == 42 || id == 44) return value(id) < catalog[id].goal / 2 ? "Log sidearms first" : "Now log longarms";

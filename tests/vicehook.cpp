@@ -10,6 +10,8 @@ template<class T> void put(T value) { std::memcpy(ret, &value, sizeof value); }
 } // namespace
 
 Sim* simulation() { return &sim; }
+int getHookFeature(const char* name) { return std::strcmp(name, "worldGetAll") == 0 ? 1 : 0; }
+int worldGetAll(int kind, Entity* out, int cap) { return sim.pool ? sim.pool(kind, out, cap) : 0; }
 void scriptRegister(HMODULE, void (*fn)()) { sim.script = fn; }
 void scriptUnregister(HMODULE) { sim.script = nullptr; }
 void scriptWait(DWORD) { CHECK(sim.hostFiber); SwitchToFiber(sim.hostFiber); }
@@ -35,6 +37,9 @@ uint64_t* nativeCall() {
     ++sim.calls;
     std::memset(ret, 0, sizeof ret);
     CHECK(native != sim.missing);
+    if (sim.readKill) {
+        if (auto* answer = sim.readKill(native, args, argc)) return answer;
+    }
     switch (native) {
     case 0x582C0998B0981713: put(sim.time); break;
     case 0x6471F11FF69D8A77: put(sim.ped); break;
@@ -72,6 +77,13 @@ uint64_t* nativeCall() {
     case 0xED6A4B3D621CD89C: CHECK(argc == 2); put(sim.swimming); break;
     case 0x94C74948338D2A83: CHECK(argc == 2); put(sim.bike); break;
     case 0x5ACC207E04945AEF: CHECK(argc == 2 && args[0] == sim.car.a); put(sim.speed); break;
+    case 0xE4070D404D3F7933: CHECK(argc == 2); put(false); break;
+    case 0x6DEF2C9A2589560C: CHECK(argc == 2 && args[0] == sim.car.a); put(sim.model); break;
+    case 0x465FE2ABC5781BB4:
+        CHECK(argc == 5 && !(args[2] % 16));
+        *reinterpret_cast<uint64_t*>(args[2]) = sim.equipped; break;
+    case 0xCD94608B80152C74: CHECK(argc == 3); put(123u); break;
+    case 0xAA86B93EC62DDFCE: CHECK(argc == 3 && args[2] == 123); put(sim.rounds); break;
     case 0x739BA6AEDB4EFF39: CHECK(argc == 2); put(sim.reloading); break;
     case 0x5F709C16F2C4A451: CHECK(argc == 3); put(sim.height); break;
     case 0x0E3B205C046D5EFD: CHECK(argc == 2); put(sim.falling); break;

@@ -5,7 +5,7 @@ namespace cc {
 // Requirements are also visible in GTA's Progress menu. See README for sources.
 const Entry catalog[] = {
     // Combat
-    {"Speed Kills", "Log 3 enemy kills in less than 30 seconds. First kill starts the clock.", 3, tally, 30, alive},
+    {"Speed Kills", "Kill 3 enemies in under 30 seconds. First kill starts the clock. Log any missed kills.", 3, tally, 30, alive},
     {"Melee Combat", "Chain 5 melee weapon kills or knockouts. Reset on a broken streak.", 5, tally, 0, alive},
     {"Explosive Combat", "Count 3 enemies hurt by the same explosion. Reset for each blast.", 3, tally, 0, series},
     {"Headshots", "Land 4 lethal headshots in one combat focus. Reset between uses.", 4, tally, 0, alive},
@@ -40,7 +40,7 @@ const Entry catalog[] = {
     // Fitness
     {"Gym Member", "Join a gym and confirm your membership.", 1},
     {"Foot Travel", "Cover 5 miles on foot in one game day. Coach estimates horizontal distance.", 8047, metres, 0, daily},
-    {"Pro Cyclist", "Cycle 15 miles in one game day. Start on a bicycle and reset if you change to a motorcycle.", 24141, metres, 0, daily | startFirst},
+    {"Pro Cyclist", "Cycle 15 miles in one game day. Ride a bicycle to start measuring.", 24141, metres, 0, daily},
     {"Pro Swimmer", "Swim 3 miles in one game day. Coach measures horizontal swimming distance.", 4829, metres, 0, daily},
     {"Balanced Workout", "Complete all 19 gym exercises today, including the tire flip, EZ bar and cardio equipment.", 19, tally, 0, daily},
     {"Strength Regime", "Keep both characters at Strength 4 for 5 consecutive days. Log one per day. Reset on a drop.", 5},
@@ -166,10 +166,15 @@ unsigned groupOf(unsigned id) {
 }
 const char* method(unsigned id) {
     const auto& e = catalog[id];
+    switch (id) {
+    case speedKills: case meleeCombat: case driveBys: case focusKills: case meleeKills:
+    case vehicleKills: case gators: case grenades: case molotovs: return "Auto + log";
+    case ambulance: case pumper: case ridgway: case bulldozer: return "Drive or log";
+    }
     switch (e.rule) {
     case category: return "Story totals";
     case wantedTime: case clears: case bank: return "Automatic";
-    case metres: return id == cyclist ? "Bike + Start" : "Automatic";
+    case metres: return "Automatic";
     case chase: return "Car + Start";
     case speed: case bridgeJump: case measuredRun: return "Read + confirm";
     case fastDistance: return "Speed + distance";

@@ -94,6 +94,7 @@ void Store::open(const std::wstring& directory, Profile& profile, Book* book) {
     }
     book->select(b.data.focus);
     book->saved = b.data;
+    book->restored();
     book->dirty = false;
 }
 void Store::save(Coach& coach) {

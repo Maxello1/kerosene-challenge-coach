@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+namespace cc { void combatScene(int deaths); }
+
 namespace {
 namespace fs = std::filesystem;
 using U32 = uint32_t;
@@ -224,8 +226,9 @@ void catalogTest() {
         h.step();
         CHECK(h.info("Pinned goal") == title);
         CHECK(h.descriptions.begin()->second == goal.help);
-        if (!has(h.paint(), goal.name)) std::fprintf(stderr, "Missing HUD title for %u %s\n", i, goal.name);
-        CHECK(!h.info("Goal progress").empty() && has(h.paint(), goal.name));
+        CHECK(!h.info("Goal progress").empty());
+        if (has(h.info("Goal progress"), "LOGGED")) CHECK(!h.visible);
+        else CHECK(has(h.paint(), goal.name));
         if (goal.rule != cc::clears && goal.rule != cc::wantedTime && goal.rule != cc::category) {
             h.act("Mark complete");
             CHECK(has(h.info("Goal progress"), "LOGGED"));
@@ -244,6 +247,52 @@ void catalogTest() {
     std::ofstream("../combat.txt") << h.paint();
     h.advance(19000);
     CHECK(has(h.paint(), "Time expired") && has(h.info("Goal progress"), "0 / 3"));
+    CHECK(h.height == 46);
+    h.advance(4500);
+    CHECK(!h.visible && h.paint().empty());
+    const auto oldPed = s.ped;
+    cc::combatScene(0);
+    h.step();
+    h.step();
+    cc::combatScene(1);
+    h.step();
+    CHECK(h.visible && has(h.paint(), "1 / 3"));
+    h.advance(500);
+    CHECK(has(h.paint(), "1 / 3"));
+    cc::combatScene(3);
+    h.step();
+    CHECK(has(h.paint(), "LOGGED") && h.height == 36 && starCount(h.paint()) == 1);
+    h.advance(2800);
+    CHECK(!h.visible && has(h.info("Goal progress"), "3 / 3"));
+    cc::combatScene(-1);
+    s.ped = oldPed;
+    h.step();
+    h.step();
+    h.act("All Explosive Weapons");
+    s.rounds = 5;
+    s.equipped = 0xC24E18BF;
+    h.step();
+    s.rounds--;
+    h.step();
+    s.rounds = 0;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "1 / 100"));
+    h.act("HVY Bulldozer");
+    s.car = {12,41};
+    s.model = 0xDB4399E43A1C19DEull;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "LOGGED"));
+    h.act("Pro Cyclist");
+    h.step();
+    s.pos.x += 3;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "0 m /"));
+    s.model = 0x70D54E4D43616BCBull;
+    h.step();
+    s.pos.x += 3;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "3 m /"));
+    s.car = {};
     h.act("Nest Egg");
     h.step();
     CHECK(has(h.paint(), "$1500"));
@@ -274,7 +323,7 @@ void catalogTest() {
     CHECK(has(h.info("Goal progress"), "1 / 100"));
     h.act("Unpin challenge");
     CHECK(!h.visible);
-    std::puts("PASS  142 menu selections and HUD cards, 80 story completions, 59 non-wanted unlocks, game signals, shortcut and corrections");
+    std::puts("PASS  142 menu selections, completed cards hidden, attribution, milestones, bike, vehicle model and throwables");
 }
 
 void hostTest() {
@@ -358,14 +407,28 @@ void hostTest() {
     s.wanted = 3;
     h.event(KEROSENE_EVENT_WANTED_CHANGED);
     h.step(1);
-    CHECK(h.visible && h.height > 260 && has(h.paint(), "Three-star escapes") && has(h.paint(), "Warm-up"));
+    CHECK(h.visible && h.height == 184 && has(h.paint(), "Three-star escapes") && has(h.paint(), "Warm-up"));
+    std::ofstream("../stack.txt") << h.paint();
     CHECK(starCount(h.paint()) == 9); // three actual stars on each of three cards
     // A missed event must still start the six-star attempt.
     s.wanted = 6;
     h.step();
-    h.advance(312000);
+    h.advance(19000);
+    h.act("Drive-Bys");
+    s.car = {12, 41};
+    h.step(0);
+    h.act("Log progress");
+    h.step(0);
+    h.advance(11000);
+    h.act("Log progress");
+    CHECK(h.height == 162 && has(h.paint(), "TARGET MET") && has(h.paint(), "Drive-Bys"));
+    std::ofstream("../compact.txt") << h.paint();
+    h.act("Unpin challenge");
+    s.car = {};
+    h.advance(282000);
     const auto live = h.paint();
-    CHECK(starCount(live) == 12); // six actual stars for Migraine and Warm-up
+    CHECK(starCount(live) == 6 && !has(live, "Warm-up") && h.height == 108);
+    CHECK(h.info("Warm-up/Personal best") == "0:30");
     CHECK(has(live, "5:12") && has(live, "0:48 left") && has(live, "VALID"));
     for (int i = 0; i < 500; ++i) h.step(0);
     CHECK(h.paint() == live);
@@ -402,6 +465,9 @@ void hostTest() {
     h.advance(179000);
     CHECK(has(h.paint(), "TARGET MET") && h.info("Migraine/Hits / attempts") == "1 / 2");
     std::ofstream("../met.txt") << h.paint();
+    CHECK(h.height == 36);
+    h.advance(2800);
+    CHECK(!h.visible && h.paint().empty());
     h.event(KEROSENE_EVENT_PLAYER_DIED);
     s.dead = true;
     s.wanted = 0;
@@ -419,7 +485,7 @@ void hostTest() {
     h.step();
     CHECK(has(h.info("Migraine/Last result"), "Teleported"));
     h.toggle("Practice mode", false);
-    CHECK(h.info("Migraine/Personal best") == "6:00");
+    CHECK(h.info("Migraine/Personal best") == "6:03"); // two clean-mode ticks and 2.8 s after completion
     s.wanted = 0;
     h.step();
     h.advance(8200);
@@ -471,8 +537,15 @@ void reloadTest(U32 build, uint64_t missing, const char* expected) {
         h.act("Fisheye");
         CHECK(has(h.info("Goal progress"), "1 / 100"));
         h.act("Unpin challenge");
-        CHECK(h.info("Migraine/Personal best") == "6:00" && h.rows.at("Landmark tour").value);
+        h.act("Speed Kills");
+        CHECK(has(h.info("Goal progress"), "LOGGED") && !has(h.paint(), "Speed Kills"));
+        h.act("Unpin challenge");
+        CHECK(h.info("Migraine/Personal best") == "6:03" && h.rows.at("Landmark tour").value);
         s.wanted = 6;
+        h.step();
+        CHECK(!has(h.paint(), "Migraine"));
+        h.toggle("Migraine", false);
+        h.toggle("Migraine", true);
         h.event(KEROSENE_EVENT_WANTED_CHANGED);
         h.step();
         h.advance(1000);

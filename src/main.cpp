@@ -7,7 +7,7 @@
 
 #define COACH_ID "kerosene-challenge-coach"
 #define COACH_NAME "Challenge Coach"
-#define COACH_VERSION "0.2.0"
+#define COACH_VERSION "0.3.0"
 KEROSENE_ADDON_MANIFEST(COACH_ID, COACH_NAME, COACH_VERSION, 3);
 
 namespace {
@@ -29,10 +29,12 @@ struct Host {
     KeroHud hud{};
     KeroItem trackingToggle{}, hudToggle{};
     KeroItem entry[entryCount]{}, focus{};
+    KeroItem pins[goalCount]{};
+    bool checked[goalCount]{};
     U32 shown[entryCount]{};
     unsigned lastFocus{entryCount + 1};
     ULONGLONG nextRefresh{};
-    unsigned count{};
+    float height{};
     bool clean{};
     void* ctx() const { return api->context; }
 };
@@ -68,14 +70,12 @@ void present() {
     if (!host.api) return;
     const auto* a = host.api;
     host.clean = (a->get_state(host.ctx()) & KEROSENE_STATE_CLEAN_MODE) != 0;
-    const unsigned n = host.clean ? 0u : preview() ? 1u : cards(coach);
-    if (host.count != n) {
-        host.count = n;
-        if (n) {
-            a->hud_set_size(host.ctx(), host.hud, width, rowHeight * n - (rowHeight - cardHeight));
-            a->hud_redraw(host.ctx(), host.hud);
-        }
-        a->hud_set_visible(host.ctx(), host.hud, n != 0);
+    const float h = host.clean ? 0.f : hudHeight(coach, preview());
+    if (host.height != h) {
+        host.height = h;
+        a->hud_set_size(host.ctx(), host.hud, width, h > 0 ? h : cardHeight);
+        a->hud_set_visible(host.ctx(), host.hud, h > 0);
+        if (h > 0) a->hud_redraw(host.ctx(), host.hud);
     }
 }
 void refreshBook() {
@@ -86,13 +86,20 @@ void refreshBook() {
             b.pinned() ? catalog[b.focus()].help : "Select one goal from All challenges.");
     }
     host.lastFocus = b.focus();
+    for (unsigned i = 0; i < goalCount; ++i) {
+        const bool met = coach.completed(i);
+        if (met == host.checked[i]) continue;
+        host.checked[i] = met;
+        const auto label = std::string(met ? u8"\u2713 " : "") + goals[i].name;
+        host.api->item_set_label(host.ctx(), host.pins[i], label.c_str());
+    }
     for (unsigned i = 0; i < entryCount; ++i) {
         const auto v = b.value(i);
         const auto key = v + 1 + (i == b.focus() ? 2000000u : 0u);
         if (key == host.shown[i]) continue;
         host.shown[i] = key;
         std::string label = i == b.focus() ? "> " : "";
-        label += b.done(i) ? "[x] " : "";
+        label += b.done(i) ? u8"\u2713 " : "";
         label += catalog[i].name;
         if (v && !b.done(i)) label += "   " + b.progress(i);
         host.api->item_set_label(host.ctx(), host.entry[i], label.c_str());
@@ -147,7 +154,7 @@ void frame() {
 }
 
 void change(unsigned id, bool on) {
-    if (id < goalCount) coach.pin(id, on);
+    if (id < goalCount) { coach.pin(id, on); refreshBook(); }
     else switch (id) {
     case tracking: game.clearEvent(); coach.enable(on); break;
     case training: coach.mode(on); refreshBook(); break;
@@ -200,7 +207,7 @@ void KEROSENE_CALL nearby(void*, char* out, U32 cap) {
 void KEROSENE_CALL tick(void*, double) { if (host.api) frame(); }
 void KEROSENE_CALL draw(void*, const KeroHudFrameV1* f) {
     if (!host.api || !f || host.clean || (f->flags & KEROSENE_FRAME_RECORDING)) return;
-    drawHud(host.api, coach, preview() || (f->flags & KEROSENE_FRAME_EDITING));
+    drawHud(host.api, coach, preview() || (f->flags & KEROSENE_FRAME_EDITING), f->height);
 }
 void KEROSENE_CALL shortcut(void*, KeroHotkey, U32 edge) {
     if (host.api && edge == KEROSENE_HOTKEY_DOWN) {
@@ -309,7 +316,8 @@ bool addMenus(const KeroseneApiV1* a) {
         Game::sources, static_cast<U32>(std::size(Game::sources)), game.source, sourceChanged, nullptr)) return false;
     if (!addBook(a, root) || !a->add_header(ctx, root, "Pin challenges")) return false;
     for (unsigned i = 0; i < goalCount; ++i) {
-        if (!option(i, goals[i].name, goals[i].help, coach.profile.pinned(i))) return false;
+        host.pins[i] = option(i, goals[i].name, goals[i].help, coach.profile.pinned(i));
+        if (!host.pins[i]) return false;
         if (!a->add_header(ctx, stats, goals[i].name)) return false;
         for (unsigned f = 0; f < fieldCount; ++f) {
             if ((f == streak && i != escapes) || (i == tour && f == attempts)) continue;

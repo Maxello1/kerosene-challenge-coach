@@ -1,5 +1,6 @@
 #include "sim.hpp"
 #include "store.hpp"
+#include "kills.hpp"
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -138,6 +139,9 @@ void escapeTests() {
         if (i == 25 || i == 50) CHECK(a.c.messages[escapes].find("milestone") != std::string::npos);
     }
     CHECK(a.c.stats().bestStreak == 50 && a.result(escapes).best == 800);
+    CHECK(a.c.completed(escapes));
+    a.c.pin(escapes, false);
+    a.c.pin(escapes, true);
     a.next(3);
     a.s.arrested = true;
     a.next(0);
@@ -460,6 +464,7 @@ void files() {
 } // namespace
 
 int main() {
+    killTests();
     timing();
     interruptions();
     escapeTests();

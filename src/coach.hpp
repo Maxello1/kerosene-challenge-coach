@@ -68,6 +68,11 @@ struct Sample {
     int health{-1}, checking{-1};
     bool swimming{}, bike{}, reloading{}, falling{}, freefall{};
     float speedMps{-1.f}, height{-1.f};
+    std::uint64_t vehicleModel{};
+    unsigned kills{};
+    bool killSignal{};
+    U32 equipped{}, throwable{};
+    int rounds{-1};
 };
 
 struct Record {
@@ -117,6 +122,7 @@ struct Coach {
 
     const Stats& stats() const { return practice ? training : profile.stats; }
     bool pinned(unsigned i) const { return enabled && (profile.pinned(i) || book.wants(i)); }
+    bool completed(unsigned i) const;
     void sample(const Sample& now);
     void interrupt(Result cause);
     void pin(unsigned i, bool yes);
@@ -138,6 +144,7 @@ private:
     void jump(const Sample& now, U32 dt);
     void explore(const Sample& now, U32 dt);
     int skipPlace{-1};
+    U32 replay{};
 };
 
 } // namespace cc

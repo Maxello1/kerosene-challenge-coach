@@ -6,7 +6,7 @@
 
 namespace cc {
 namespace {
-constexpr U32 recapMs = 8000;
+constexpr U32 recapMs = 4500;
 float distance(Point a, Point b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
@@ -50,8 +50,14 @@ unsigned Stats::visits() const {
 }
 
 bool Coach::live() const {
-    for (const Run& r : runs) if (r.active) return true;
-    return false;
+    for (const Run& r : runs) if (r.active && !r.scored) return true;
+    return book.active();
+}
+bool Coach::completed(unsigned i) const {
+    if (replay & (1u << i)) return false;
+    if (i == tour) return stats().visited == allPlaces;
+    if (i == escapes) return stats().records[i].hits >= 50;
+    return (i == migraine || i == warmup) && stats().records[i].hits != 0;
 }
 
 void Coach::message(unsigned i, const std::string& value) {
@@ -62,6 +68,8 @@ void Coach::pin(unsigned i, bool yes) {
     if (i >= goalCount || yes == profile.pinned(i)) return;
     if (yes) profile.pins |= 1u << i;
     else profile.pins &= ~(1u << i);
+    if (yes && completed(i) && i != tour) replay |= 1u << i;
+    if (!yes) replay &= ~(1u << i);
     runs[i] = {};
     if (i == jumps) flight = {};
     if (i == tour) nearby.dwell = 0;
@@ -83,6 +91,7 @@ void Coach::mode(bool trainingOnly) {
     if (practice == trainingOnly) return;
     const bool midChase = havePrev && prev.wanted > 0;
     practice = trainingOnly;
+    replay = 0;
     book.mode(practice);
     runs = {};
     // Do not turn the last seconds of a practice escape into a timed record.
@@ -111,6 +120,8 @@ void Coach::finish(unsigned i, Result why, U32 value, bool counted) {
     auto& s = scores();
     auto& rec = s.records[i];
     const bool success = why == Result::target || why == Result::visited;
+    if (success) replay &= ~(1u << i);
+    const bool alreadyShown = run.scored;
     if (!run.scored) {
         rec.last = value;
         rec.why = why;
@@ -144,7 +155,7 @@ void Coach::finish(unsigned i, Result why, U32 value, bool counted) {
         rec.last = value;
     }
     run = {};
-    run.recap = recapMs;
+    run.recap = alreadyShown ? 0u : success ? successMs : recapMs;
     changed();
 }
 
@@ -168,6 +179,7 @@ void Coach::interrupt(Result why) {
 void Coach::hold(unsigned i, U32 dt, int stars) {
     auto& run = runs[i];
     const auto& goal = goals[i];
+    if (completed(i) && !run.active) return;
     if (stars < static_cast<int>(goal.stars)) {
         if (run.active) finish(i, Result::dropped, run.elapsed, true);
         run.blocked = false;
@@ -184,10 +196,10 @@ void Coach::hold(unsigned i, U32 dt, int stars) {
     run.elapsed = addTime(before, dt);
     if (run.scored) return;
     if (run.elapsed >= goal.targetMs) {
-        const U32 time = run.elapsed;
+        const U32 time = i == warmup ? goal.targetMs : run.elapsed;
         finish(i, Result::target, time, true);
-        run = {};
-        run.active = run.scored = true;
+        run.active = i == migraine; // Continue the PB privately on the same chase.
+        run.scored = true;
         run.elapsed = time;
     } else if (before < goal.targetMs / 2 && run.elapsed >= goal.targetMs / 2) {
         message(i, "Halfway");
@@ -334,9 +346,9 @@ void Coach::sample(const Sample& now) {
         interrupt(now.player != prev.player ? Result::switched : dt > 2000 ? Result::gap : Result::teleported);
         return;
     }
-    if (pinned(migraine)) hold(migraine, dt, now.wanted);
+    if (pinned(migraine) || runs[migraine].scored) hold(migraine, dt, now.wanted);
     if (pinned(warmup)) hold(warmup, dt, now.wanted);
-    if (pinned(escapes)) escape(dt, now.wanted);
+    if (pinned(escapes) && !completed(escapes)) escape(dt, now.wanted);
     if (pinned(jumps)) jump(now, dt);
     book.sample(*this, now, dt);
     explore(now, dt);
