@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+notices/*-LICENSE.txt text eol=crlf
+notices/ViceHook-NOTICE.md text eol=crlf
+*.png binary

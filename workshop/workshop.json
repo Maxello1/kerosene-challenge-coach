@@ -1,0 +1,27 @@
+{
+  "id": "kerosene-challenge-coach",
+  "type": "addon",
+  "name": "Challenge Coach",
+  "author": "Maxello1",
+  "version": "0.1.0",
+  "category": "Player",
+  "api": 3,
+  "min_kerosene": "0.13.5",
+  "targets": [
+    "larp"
+  ],
+  "summary": "Track Migraine and three-star escapes in GTA VI story mode. See time left, personal bests and why a run ended. Includes jump practice and an eight-stop tour.",
+  "description": "Pin one or more goals under Addons > Challenge Coach. Migraine starts automatically at six stars. Survive six minutes and keep going for a longer personal best. If your wanted level drops at 5:12, the recap shows 0:48 short and tells you what happened.\n\nTrack three-star escapes toward 25 and 50 clears, warm up with a 30-second chase, measure a vehicle jump or visit eight landmarks. The HUD appears when relevant. Practice mode keeps its own session records.\n\nWindows x64, offline GTA VI Xbox Series 1.0.2.1, ViceHook and optionally Kerosene API 1.3. Main target is VODKA 0.8.1. With ViceHook alone, press Alt+C. Offline simulation tested. Live game timing and scoring still need confirmation. Local estimates only. Check GTA’s Progress menu for unlocks.",
+  "changelog": "First preview. Includes five pinnable goals, a movable Kerosene HUD, standalone controls, local records and practice mode.",
+  "tags": [
+    "challenges",
+    "wanted level",
+    "timer",
+    "HUD",
+    "practice",
+    "story mode",
+    "VODKA",
+    "ViceHook"
+  ],
+  "thumbnail": "thumbnail.png"
+}
