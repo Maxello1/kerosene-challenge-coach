@@ -120,10 +120,11 @@ try {
     Write-Label 'COACH' 87 438 185 'Impact' $mint $false 472
     $graphics.Restore($state)
     $shear.Dispose()
-    Write-Label 'KEROSENE   /   VICEHOOK' 71 598 23 'Segoe UI Semibold' $slate
+    Write-Label '80 STORY CHALLENGES' 71 568 24 'Segoe UI Semibold' $white
+    Write-Label '62 CHEAT REQUIREMENTS' 71 601 24 'Segoe UI Semibold' $slate
     Write-Label 'HUD PREVIEW' 882 132 19 'Segoe UI Semibold' $slate
     Write-Widget 'best' 678 168 1.39
-    Write-Widget 'miss' 678 378 1.39
+    Write-Widget 'combat' 678 378 1.39
     $dest = New-Item -Path (Join-Path $root 'workshop') -ItemType Directory -Force
     $bitmap.Save((Join-Path $dest.FullName 'thumbnail.png'), [Imaging.ImageFormat]::Png)
 } finally { $graphics.Dispose(); $bitmap.Dispose() }

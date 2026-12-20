@@ -3,10 +3,10 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include "catalog.hpp"
 
 namespace cc {
 
-using U32 = std::uint32_t;
 enum Goal : unsigned { migraine, escapes, warmup, jumps, tour, goalCount };
 struct Objective {
     const char* name;
@@ -64,6 +64,10 @@ struct Sample {
     bool located{}, onFoot{};
     Ref driverVehicle{};
     bool airborne{}, onWheels{}, wrecked{};
+    U32 day{};
+    int health{-1}, checking{-1};
+    bool swimming{}, bike{}, reloading{}, falling{}, freefall{};
+    float speedMps{-1.f}, height{-1.f};
 };
 
 struct Record {
@@ -100,6 +104,7 @@ struct Nearby {
 };
 
 struct Coach {
+    Book book;
     Profile profile;
     Stats training;
     bool practice{}, enabled{true}, dirty{};
@@ -111,7 +116,7 @@ struct Coach {
     std::array<std::string, goalCount> messages{};
 
     const Stats& stats() const { return practice ? training : profile.stats; }
-    bool pinned(unsigned i) const { return enabled && profile.pinned(i); }
+    bool pinned(unsigned i) const { return enabled && (profile.pinned(i) || book.wants(i)); }
     void sample(const Sample& now);
     void interrupt(Result cause);
     void pin(unsigned i, bool yes);

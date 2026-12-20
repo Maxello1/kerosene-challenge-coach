@@ -1,4 +1,5 @@
 #include "sim.hpp"
+#include "catalog.hpp"
 #include <kerosene_addon.h>
 #include <filesystem>
 #include <fstream>
@@ -20,12 +21,14 @@ struct Item {
 };
 struct Harness {
     KeroTickFn tick{};
+    KeroIntFn source{};
     void* user{};
     std::map<std::string, Item> rows;
     std::map<U32, KeroEventFn> events;
     std::vector<std::string> notices;
     KeroHudDescV1 desc{};
-    KeroHotkeyDescV1 shortcut{};
+    KeroHotkeyDescV1 shortcut{}, logKey{};
+    std::map<KeroItem, std::string> labels, descriptions;
     bool visible{};
     float height{};
     U32 flags{}, menu{}, handle{};
@@ -53,6 +56,11 @@ struct Harness {
     void event(U32 type) {
         const KeroEventV1 e{sizeof e, type, 0, nullptr, 0};
         events.at(type)(nullptr, &e);
+    }
+    void wanted(int level, U32 size = sizeof(KeroWantedEventV1)) {
+        KeroWantedEventV1 change{level, s.wanted};
+        const KeroEventV1 e{sizeof e, KEROSENE_EVENT_WANTED_CHANGED, 0, &change, size};
+        events.at(e.type)(nullptr, &e);
     }
     std::string paint(U32 mode = 0) {
         scene.str("");
@@ -94,13 +102,20 @@ KeroseneApiV1 apiTable() {
         return h.row(name, {u, fn, nullptr, nullptr, v});
     };
     a.add_link = [](void*, KeroMenu, const char*, const char*, KeroMenu) { return ++h.handle; };
-    a.add_action = [](void*, KeroMenu, const char* name, const char*, KeroActionFn fn, void* u) {
-        return h.row(name, {u, nullptr, fn});
+    a.add_list = [](void*, KeroMenu, const char*, const char*, const char* const*, U32 n, int32_t, KeroIntFn fn, void*) {
+        CHECK(n == 5);
+        h.source = fn;
+        return ++h.handle;
+    };
+    a.add_action = [](void*, KeroMenu page, const char* name, const char*, KeroActionFn fn, void* u) {
+        return h.row(page > 3 && std::string(name) == "Migraine" ? "Unlock/Migraine" : name, {u, nullptr, fn});
     };
     a.add_info = [](void*, KeroMenu m, const char* name, const char*, KeroTextFn fn, void* u) {
         return h.row((m == 2 ? h.group : "") + name, {u, nullptr, nullptr, fn});
     };
     a.item_set_toggle = [](void*, KeroItem, int32_t) -> int32_t { return 0; };
+    a.item_set_label = [](void*, KeroItem k, const char* t) -> int32_t { h.labels[k] = t; return 0; };
+    a.item_set_description = [](void*, KeroItem k, const char* t) -> int32_t { h.descriptions[k] = t; return 0; };
     a.hud_create = [](void*, const KeroHudDescV1* d) -> KeroHud { h.desc = *d; h.height = d->height; return 1; };
     a.hud_set_visible = [](void*, KeroHud, int32_t v) -> int32_t { h.visible = v != 0; return 0; };
     a.hud_redraw = [](void*, KeroHud) -> int32_t { return 0; };
@@ -119,13 +134,22 @@ KeroseneApiV1 apiTable() {
         h.scene << "text " << x << " " << y << " " << st->font_size << " " << st->color << " " << st->font << " "
                 << st->flags << " " << st->max_width << " " << text << "\n";
     };
-    a.register_hotkey = [](void*, const KeroHotkeyDescV1* key) -> KeroHotkey { h.shortcut = *key; return 2; };
+    a.register_hotkey = [](void*, const KeroHotkeyDescV1* key) -> KeroHotkey {
+        if (std::string(key->id) == "log-progress") { h.logKey = *key; return 1; }
+        h.shortcut = *key;
+        return 2;
+    };
     a.add_hotkey_row = [](void*, KeroMenu, KeroHotkey) { return ++h.handle; };
     return a;
 }
 
 void WINAPI script(void*) { s.script(); }
 bool has(const std::string& str, const char* part) { return str.find(part) != std::string::npos; }
+unsigned starCount(const std::string& scene) {
+    unsigned n = 0;
+    for (auto pos = scene.find("poly "); pos != std::string::npos; pos = scene.find("poly ", pos + 5)) ++n;
+    return n;
+}
 
 HMODULE load() {
     const auto dll = LoadLibraryW(fs::absolute("ChallengeCoach.asi").c_str());
@@ -157,6 +181,24 @@ void standalone() {
     s.keyboard('C', 0, 0, 0, TRUE, FALSE, FALSE);
     SwitchToFiber(runner);
     CHECK(s.draws && s.blocked == VH_BLOCK_KEYBOARD);
+    auto key = [&](DWORD k, BOOL alt = FALSE) {
+        s.keyboard(k, 0, 0, 0, alt, FALSE, FALSE);
+        SwitchToFiber(runner);
+    };
+    key(VK_UP);
+    key(VK_RETURN);
+    key(VK_DOWN);
+    key(VK_RIGHT);
+    key(VK_DOWN);
+    key(VK_RETURN);
+    key('L', TRUE);
+    CHECK(std::string(s.last).find("Melee Combat") != std::string::npos);
+    key(VK_UP);
+    key(VK_UP);
+    key(VK_UP);
+    key(VK_RETURN); // unpin
+    key(VK_BACK);
+    s.notices = 0;
     s.keyboard(VK_ESCAPE, 0, 0, 0, 0, 0, 0);
     s.draws = s.blocked = 0;
     SwitchToFiber(runner);
@@ -169,6 +211,70 @@ void standalone() {
     CHECK(ConvertFiberToThread());
     release(dll);
     std::puts("PASS  ViceHook-only fiber, Alt+C, menu close, game input release, automatic HUD");
+}
+
+void catalogTest() {
+    CHECK(h.logKey.callback && h.menu == 3 + std::size(cc::groups));
+    CHECK(h.labels.size() == cc::entryCount);
+    h.toggle("Practice mode", true);
+    for (unsigned i = 0; i < cc::entryCount; ++i) {
+        const auto& goal = cc::catalog[i];
+        const auto title = std::string(goal.name);
+        h.act(i == cc::sixStars ? "Unlock/Migraine" : goal.name);
+        h.step();
+        CHECK(h.info("Pinned goal") == title);
+        CHECK(h.descriptions.begin()->second == goal.help);
+        if (!has(h.paint(), goal.name)) std::fprintf(stderr, "Missing HUD title for %u %s\n", i, goal.name);
+        CHECK(!h.info("Goal progress").empty() && has(h.paint(), goal.name));
+        if (goal.rule != cc::clears && goal.rule != cc::wantedTime && goal.rule != cc::category) {
+            h.act("Mark complete");
+            CHECK(has(h.info("Goal progress"), "LOGGED"));
+        }
+    }
+    CHECK(h.info("Story / unlocks") == "80 / 80    59 / 62");
+    h.toggle("Practice mode", false);
+    CHECK(h.info("Story / unlocks") == "0 / 80    0 / 62");
+    h.act("Speed Kills");
+    h.logKey.callback(nullptr, 1, KEROSENE_HOTKEY_DOWN);
+    h.step();
+    CHECK(has(h.paint(), "1 / 3") && has(h.paint(), "0:30 LEFT"));
+    h.advance(11000);
+    h.logKey.callback(nullptr, 1, KEROSENE_HOTKEY_DOWN);
+    CHECK(has(h.paint(), "2 / 3") && has(h.paint(), "0:19 LEFT"));
+    std::ofstream("../combat.txt") << h.paint();
+    h.advance(19000);
+    CHECK(has(h.paint(), "Time expired") && has(h.info("Goal progress"), "0 / 3"));
+    h.act("Nest Egg");
+    h.step();
+    CHECK(has(h.paint(), "$1500"));
+    h.act("Throttled");
+    s.car = {12, 41};
+    s.speed = 55.f;
+    h.step();
+    s.pos.x += 6;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "6 m /"));
+    s.speed = 44.f;
+    h.step();
+    CHECK(has(h.paint(), "Below 100 mph"));
+    h.act("Top Speed");
+    s.speed = 80.f;
+    h.step();
+    CHECK(has(h.paint(), "178 mph"));
+    s.car = {};
+    h.act("Foot Travel");
+    h.step();
+    s.pos.x += 1;
+    h.step();
+    CHECK(has(h.info("Goal progress"), "1 m /"));
+    h.act("Fisheye");
+    h.act("Log progress");
+    h.act("Log progress");
+    h.act("Subtract progress");
+    CHECK(has(h.info("Goal progress"), "1 / 100"));
+    h.act("Unpin challenge");
+    CHECK(!h.visible);
+    std::puts("PASS  142 menu selections and HUD cards, 80 story completions, 59 non-wanted unlocks, game signals, shortcut and corrections");
 }
 
 void hostTest() {
@@ -194,18 +300,72 @@ void hostTest() {
     CHECK(!h.shortcut.key && !h.shortcut.pad && h.shortcut.callback);
     h.step();
     CHECK(h.info("Status") == "Ready");
+    catalogTest();
     CHECK(has(h.paint(KEROSENE_FRAME_EDITING), "PREVIEW") && !h.visible);
+    h.toggle("Practice mode", true);
+    h.event(KEROSENE_EVENT_PLAYER_SPAWNED);
+    h.wanted(6);
+    h.step(1);
+    CHECK(has(h.info("Detected stars"), "6 / 6  Kerosene") && has(h.paint(), "VALID"));
+    s.index = -1;
+    s.wanted = 6;
+    h.advance(2000);
+    CHECK(has(h.info("Migraine/Now"), "0:02"));
+    h.wanted(0);
+    h.step(1);
+    CHECK(has(h.info("Migraine/Last result"), "Wanted level dropped"));
+    s.index = 7;
+    s.wanted = 0;
+    s.byIndex = 4;
+    h.wanted(6, 1);
+    h.step(1);
+    CHECK(has(h.info("Detected stars"), "4 / 6"));
+    s.byIndex = 5;
+    s.wanted = 6;
+    s.score = 17010;
+    h.wanted(9);
+    h.step();
+    CHECK(has(h.info("Detected stars"), "5 / 6"));
+    s.score = 17011;
+    h.step();
+    CHECK(has(h.info("Detected stars"), "6 / 6"));
+    h.source(nullptr, 2);
+    h.step();
+    CHECK(has(h.info("Detected stars"), "5 / 6"));
+    s.byIndex = s.wanted = 0;
+    h.source(nullptr, 3);
+    h.step();
+    CHECK(has(h.info("Detected stars"), "6 / 6"));
+    h.source(nullptr, 0);
+    h.wanted(6);
+    h.step();
+    h.step();
+    CHECK(has(h.info("Detected stars"), "6 / 6") && has(h.info("Star readings"), "E 6"));
+    h.source(nullptr, 4);
+    s.score = 0;
+    h.step();
+    CHECK(has(h.info("Detected stars"), "6 / 6"));
+    h.wanted(0);
+    h.step();
+    CHECK(has(h.info("Detected stars"), "0 / 6"));
+    h.source(nullptr, 0);
+    s.byIndex = s.wanted = 0;
+    s.score = -1;
+    h.step();
+    h.toggle("Practice mode", false);
     h.toggle("Three-star escapes", true);
     h.toggle("Warm-up", true);
     s.wanted = 3;
     h.event(KEROSENE_EVENT_WANTED_CHANGED);
     h.step(1);
     CHECK(h.visible && h.height > 260 && has(h.paint(), "Three-star escapes") && has(h.paint(), "Warm-up"));
+    CHECK(starCount(h.paint()) == 9); // three actual stars on each of three cards
     // A missed event must still start the six-star attempt.
     s.wanted = 6;
     h.step();
     h.advance(312000);
     const auto live = h.paint();
+    CHECK(starCount(live) == 12); // six actual stars for Migraine and Warm-up
     CHECK(has(live, "5:12") && has(live, "0:48 left") && has(live, "VALID"));
     for (int i = 0; i < 500; ++i) h.step(0);
     CHECK(h.paint() == live);
@@ -216,10 +376,11 @@ void hostTest() {
     h.step();
     const auto miss = h.paint();
     CHECK(has(miss, "0:48 short") && has(miss, "Wanted level dropped"));
+    CHECK(starCount(miss) == 5);
     std::ofstream("../miss.txt") << miss;
     CHECK(h.info("Migraine/Personal best") == "5:12");
     h.advance(8100);
-    CHECK(!h.visible);
+    CHECK(h.visible && has(h.paint(), "WAITING") && has(h.paint(), "5 / 6"));
     s.wanted = 6;
     h.step();
     h.advance(145000);
@@ -250,7 +411,7 @@ void hostTest() {
     h.event(KEROSENE_EVENT_PLAYER_SPAWNED);
     h.step();
     h.toggle("Practice mode", true);
-    CHECK(h.info("Migraine/Personal best") == "--");
+    CHECK(h.info("Migraine/Personal best") == "0:02");
     s.wanted = 6;
     h.step();
     h.advance(5000);
@@ -307,6 +468,9 @@ void reloadTest(U32 build, uint64_t missing, const char* expected) {
     h.step();
     CHECK(h.info("Status") == expected);
     if (!missing && build == 1794606036) {
+        h.act("Fisheye");
+        CHECK(has(h.info("Goal progress"), "1 / 100"));
+        h.act("Unpin challenge");
         CHECK(h.info("Migraine/Personal best") == "6:00" && h.rows.at("Landmark tour").value);
         s.wanted = 6;
         h.event(KEROSENE_EVENT_WANTED_CHANGED);

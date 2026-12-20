@@ -2,9 +2,9 @@
 
 **How close were you?** Drop from six stars after 5:12 and the HUD tells you that you missed Migraine by 48 seconds. The next attempt starts with that best time in view.
 
-![Simulated Kerosene HUD with the Migraine timer and a failed attempt](workshop/thumbnail.png)
+![Simulated Kerosene HUD with the Migraine timer and Speed Kills log](workshop/thumbnail.png)
 
-**v0.1.0 · Windows x64 · GTA VI story mode**
+**v0.2.0 · 80 story challenges · 62 cheat requirements · Windows x64 · GTA VI story mode**
 
 The primary target is VODKA 0.8.1 running Xbox Series build 1.0.2.1 with ViceHook 0.20.0 and Kerosene 0.14.0-alpha. The same ASI also supports ViceHook alone. No other add-on is required.
 
@@ -12,7 +12,7 @@ This preview has passed offline simulations. **Only GTA can confirm a challenge 
 
 ## Quick start on VODKA
 
-1. Extract `ChallengeCoach-v0.1.0.zip`. Copy **only** `mods/ChallengeCoach.asi` into VODKA's existing `mods` folder, alongside `ViceHook.dll` and, if installed, `Kerosene.asi`. Leave your other files in place.
+1. Extract `ChallengeCoach-v0.2.0.zip`. Copy **only** `mods/ChallengeCoach.asi` into VODKA's existing `mods` folder, alongside `ViceHook.dll` and, if installed, `Kerosene.asi`. Leave your other files in place.
 2. On your next normal launch, enter offline story mode. Open Kerosene with **F4** or **RB + D-pad Left**, then choose **Addons → Challenge Coach**.
 3. Choose **Preview HUD** for an eight-second sample. **Migraine** is already pinned. Turn on any other goals you want to track at the same time.
 4. For a short test, turn on **Practice mode** and **Warm-up**. Close the menu and reach one star through ordinary gameplay. Hold it for 30 seconds or lose it early to see the recap. Practice keeps separate records until the plugin unloads.
@@ -20,7 +20,28 @@ This preview has passed offline simulations. **Only GTA can confirm a challenge 
 
 **Without Kerosene**, use **Alt+C** to open or close the ViceHook menu. Use Up, Down and Enter to change a setting. Highlight a goal to read its stats. Backspace or Escape also closes the menu. With Kerosene loaded, its own menus and widget handle all controls.
 
-## Goals
+## Tracking a story challenge or cheat requirement
+
+Open **All challenges** and pick one of eight story categories or seven unlock groups. Select a goal to pin its card, then return to the main Coach page. Your current entry has a `>` beside it. Completed entries have an `[x]`. You can keep all five original pins alongside one catalogue goal. Picking a new entry ends unfinished timed runs.
+
+**For example**, choose Combat → Speed Kills. Bind **Log pinned progress** to a free key or controller combo. Log the first kill to start the 30-second timer, then log two more before it expires. For a route with a starting line, choose **Start / reset run** at the start instead. Check the help text for conditions you need to verify yourself.
+
+With ViceHook alone, open **Alt+C → All challenges**, use Left and Right on the category and goal rows, then Enter on **Pin selection**. **Alt+L** logs progress without opening the menu. Backspace returns to the main page.
+
+| What the card tracks | How to use it |
+| --- | --- |
+| Wanted stars | Migraine and both three-star unlocks use the same live records as the original pins. Selecting one starts the relevant watcher. For Cop Car Theft, enter a stolen police vehicle while wanted and press Start. Coach checks stars and vehicle continuity for five minutes. |
+| Movement and balance | Foot Travel and Pro Swimmer estimate horizontal metres. Start Pro Cyclist on a bicycle. The bike signal can include motorcycles. Throttled watches speed and distance. Nest Egg reads the BuckMe checking balance when available. |
+| Confirmation after measurement | Confirm the vehicle for Top Speed, the location for drawbridge jumps and the moving train for Train Jump. Coach measures distance while you drive. For Wheelie and Cop Tow, start the meter yourself and confirm the condition at the end. Fall and parachute cards show estimated height when available. |
+| Timed and daily logs | Log qualifying events or the route finish. Coach checks elapsed time, midnight when the date signal is available, changes of driver vehicle, some health drops and reloads. You judge exact weapons, locations, damage sources, broken streaks and activity outcomes. Use Start to reset a broken streak. For partner time, Start toggles timing and saves whole minutes. |
+| Collections, scores and purchases | Log each qualifying event or amount. Use **Change amount** to cycle powers of ten and **Subtract progress** to correct mistakes. Confirm distinct items yourself. Log a range medal once at its highest earned tier. Watches and explosive hits feed both related milestones. |
+| Story rewards | The five-goal, ten-goal and all-80 unlock cards count your local story entries and suggest another goal. Use **Mark complete** for a goal already completed in GTA. This only records your confirmation. Wanted and category totals come from Coach records. |
+
+Manual entries are available because the supported interfaces do not provide a verified, complete stream of challenge events. Coach cannot import your entire save, identify every qualifying action or decide whether the game awarded a cheat. The catalogue includes Super Jump and does not require Cheat Deck.
+
+Targets were checked against the [PowerPyx challenge guide](https://www.powerpyx.com/gta-6-all-challenges-guide/), [LeonidaPedia challenge index](https://www.leonidapedia.wiki/challenges/), [cheat requirements](https://www.leonidapedia.wiki/cheats/), [Pro Angler list](https://gta-hub.eu/en/gta6/news/gta-6-fishing-rainbow-candy-fish-all-35-fish) and [space debris guide](https://games.gg/grand-theft-auto-vi/guides/grand-theft-auto-6-powdered-sugar-cheat-space-debris-locations/). Follow the Progress screen in your build if it differs.
+
+## Original pins
 
 | Pin | Start | What counts locally |
 | --- | --- | --- |
@@ -32,7 +53,7 @@ This preview has passed offline simulations. **Only GTA can confirm a challenge 
 
 The two wanted goals reflect published [Migraine](https://www.thatsgta.com/database/cheats/migraine/) and [three-star escape](https://www.leonidapedia.wiki/cheats/) requirements. The clear period and strict three-star peak are local scoring rules. Counts start with observations made while pinned. There is no import from GTA.
 
-Jump practice uses the [Drawbridge Jump distance](https://www.powerpyx.com/gta-6-all-challenges-guide) as a training target. It samples the last grounded position and first landing position, so low frame rates affect measurements. It accepts jumps anywhere and cannot confirm the drawbridge, stunt or train conditions. The tour is a separate route using approximate horizontal coordinates. It does not read the game's exploration checklist. Shooting-range medals are outside this version.
+Jump practice samples the last grounded position and first landing position, so low frame rates affect measurements. It accepts jumps anywhere. The tour is a separate route using approximate horizontal coordinates. It does not read the game's exploration checklist.
 
 ## Controls and records
 
@@ -40,9 +61,12 @@ Jump practice uses the [Drawbridge Jump distance](https://www.powerpyx.com/gta-6
 - **Cancel attempts** ends current runs without a hit. Return below the required level before retrying. Unpinning, changing practice mode or switching off tracking discards unfinished runs. A completed six-star goal stays recorded.
 - The timer uses game time. A frozen game clock adds nothing. The Kerosene menu alone may leave the game running. Death, arrest, a player change, a detected teleport, a missing player or an unexpected clock gap above two seconds breaks continuity. A lost signal cannot award a hit. The personal best uses the last confirmed sample.
 - Personal records, pins, HUD and notification settings live in `mods/ChallengeCoach/records.dat`, shared across characters and saves on that installation. A clean landing or completed run is saved immediately. Longer endurance records are finalized at the end of the chase. Active runs never resume across reloads. Practice scores stay in memory and do not affect these totals. GTA can still award progress while you practice.
-- A locked or corrupt record switches the session to memory only. Keep the existing file for recovery. With the game closed, back it up and rename it to start fresh. To uninstall, remove `ChallengeCoach.asi` while the game is closed. Keep the data folder if you want your records later.
+- Catalogue selection, totals and best counts live separately in `mods/ChallengeCoach/challenges.dat`. The v0.1.0 records file remains compatible. Distance updates save at 100 m checkpoints, when changing goals and at clean shutdown. Timed runs and other uninterrupted streaks start fresh after a reload.
+- A locked or corrupt file disables saving for that file. Keep it for recovery. With the game closed, back it up and rename it to start fresh. To uninstall, remove `ChallengeCoach.asi` while the game is closed. Keep the data folder if you want your records later.
 
 ## Troubleshooting
+
+**Wanted stars.** The HUD draws the detected count. Migraine shows a waiting card at one through five stars, then starts its timer at six. In Kerosene, compare **Detected stars** with GTA. **Star readings** shows the player ped (P), player index (I), last Kerosene event (E) and raw wanted score (S). Auto combines fresh events with ViceHook polling. A score of 17,010 is still five stars, as described in [Kerosene's wanted-level research](https://kerosene.gg/research/player/wanted-level/). If only one source matches GTA, try **Star source** for this session. Switching discards an active chase. Events mode relies on receiving the next event to clear a chase. Look for `[Challenge Coach]` changes in `ViceHook.log`. No game settings are changed.
 
 If nothing appears, look for **Status** in the add-on menu. **Ready** means it is waiting for a pinned goal. Check the widget switch, clean recording mode and **Preview HUD**. **Waiting for story** means the player signal is unavailable. An unsupported game version or missing required native stops sampling. Missing vehicle calls disable only jump practice. When reporting problems, include the game and layer versions, selected goal, visible stars, status, last result and expected outcome.
 

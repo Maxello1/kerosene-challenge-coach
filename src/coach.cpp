@@ -70,6 +70,7 @@ void Coach::pin(unsigned i, bool yes) {
 
 void Coach::enable(bool yes) {
     if (enabled == yes) return;
+    if (!yes) book.interrupt(Result::canceled);
     enabled = yes;
     runs = {};
     flight = {};
@@ -82,6 +83,7 @@ void Coach::mode(bool trainingOnly) {
     if (practice == trainingOnly) return;
     const bool midChase = havePrev && prev.wanted > 0;
     practice = trainingOnly;
+    book.mode(practice);
     runs = {};
     // Do not turn the last seconds of a practice escape into a timed record.
     if (midChase && !practice) runs[escapes].blocked = true;
@@ -147,11 +149,14 @@ void Coach::finish(unsigned i, Result why, U32 value, bool counted) {
 }
 
 void Coach::interrupt(Result why) {
+    book.interrupt(why);
     const bool loss = why == Result::died || why == Result::arrested;
     for (unsigned i : {migraine, escapes, warmup}) {
         auto& run = runs[i];
-        if (run.active) finish(i, why, run.elapsed, loss);
-        if (pinned(i)) run.blocked = true;
+        if (run.active) {
+            finish(i, why, run.elapsed, loss);
+            run.blocked = true;
+        }
     }
     if (flight.flying) finish(jumps, why, 0, false);
     flight = {};
@@ -261,6 +266,7 @@ void Coach::jump(const Sample& now, U32 dt) {
     f.settling += dt;
     if (f.settling <= 200) return;
     if (f.cm >= jumpGoalCm) ++f.chain;
+    book.landed(f.cm);
     finish(jumps, f.cm >= jumpGoalCm ? Result::target : Result::shortJump, f.cm, true);
     f.flying = false;
     f.grounded = true;
@@ -332,6 +338,7 @@ void Coach::sample(const Sample& now) {
     if (pinned(warmup)) hold(warmup, dt, now.wanted);
     if (pinned(escapes)) escape(dt, now.wanted);
     if (pinned(jumps)) jump(now, dt);
+    book.sample(*this, now, dt);
     explore(now, dt);
     prev = now;
     havePrev = true;

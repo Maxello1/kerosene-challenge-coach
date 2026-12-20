@@ -246,6 +246,161 @@ void activities() {
     std::puts("PASS  jump distance at contact, chain, vehicle swap, failed landing, eight landmarks, dwell and teleport rejection");
 }
 
+void catalogTests() {
+    Story a;
+    auto& b = a.c.book;
+    unsigned n = 0;
+    for (unsigned g = 0; g < std::size(groups); ++g) {
+        CHECK(groups[g].start == n && groups[g].size);
+        for (unsigned i = 0; i < groups[g].size; ++i, ++n) {
+            CHECK(n < entryCount && groupOf(n) == g);
+            CHECK(catalog[n].name && *catalog[n].name && catalog[n].help && *catalog[n].help && catalog[n].goal);
+            CHECK(catalog[n].rule != category || (catalog[n].group <= 8 && n >= storyCount));
+            for (unsigned k = 0; k < n; ++k) CHECK(std::string(catalog[n].name) != catalog[k].name);
+        }
+    }
+    CHECK(n == 142 && storyCount == 80);
+    for (unsigned i = 0; i < storyCount; ++i) {
+        b.select(i);
+        b.action(markDone);
+        CHECK(b.completed(8) == i+1);
+        if (i == 4) CHECK(b.done(121) && !b.done(101));
+    }
+    CHECK(b.done(117));
+    b.select(1);
+    b.action(minusOne);
+    CHECK(!b.done(117) && !b.done(101) && b.done(121));
+    b.select(goldMedals);
+    b.action(logOne);
+    CHECK(b.value(goldMedals) == 1 && b.value(silver) == 1 && b.value(bronze) == 1);
+    b.action(minusOne);
+    CHECK(!b.value(silver) && !b.value(bronze));
+    b.select(watches10);
+    b.action(markDone);
+    CHECK(b.value(watches20) == 10);
+    b.select(blast100);
+    b.action(logOne);
+    CHECK(b.value(blast20) == 1);
+    b.select(wantedLevel);
+    for (int i = 1; i <= 50; ++i) {
+        a.next(3);
+        a.next(0);
+        a.advance(0, 3000);
+        CHECK(b.done(heat) == (i >= 25) && b.done(wantedLevel) == (i == 50));
+    }
+    a.c.pin(migraine, false);
+    b.select(sixStars);
+    a.next(6);
+    a.advance(6, 360000);
+    CHECK(b.done(sixStars));
+    std::puts("PASS  complete catalogue, 8 categories, 5/10/80 rewards, medals, watches, explosives, 25/50 clears, Migraine");
+}
+void guardTests() {
+    Story a;
+    auto& b = a.c.book;
+    a.s.day = 1;
+    b.select(11);
+    a.next(0);
+    b.action(logOne);
+    a.s.day++;
+    a.next(0);
+    CHECK(!b.value(11) && b.hint().find("New game day") == 0);
+    b.select(9);
+    a.s.health = 100;
+    a.next(0);
+    b.action(logOne);
+    a.next(0);
+    --a.s.health;
+    a.next(0);
+    CHECK(!b.value(9) && b.hint().find("Health dropped") == 0);
+    b.select(7);
+    b.action(logOne);
+    a.s.reloading = true;
+    a.next(0);
+    CHECK(!b.value(7));
+    b.select(copCar);
+    b.action(restartRun);
+    CHECK(!b.active());
+    a.s.driverVehicle = {5, 6};
+    a.next(2);
+    b.action(restartRun);
+    a.next(2);
+    a.advance(3, 5000);
+    CHECK(b.value(copCar) == 5);
+    a.s.driverVehicle.b++;
+    a.next(3);
+    CHECK(!b.value(copCar) && b.hint().find("Vehicle changed") == 0);
+    b.action(restartRun);
+    a.next(2);
+    a.advance(1, 15000);
+    a.next(0);
+    CHECK(!b.active() && !b.value(copCar));
+    a.next(1);
+    b.action(restartRun);
+    a.next(2);
+    a.advance(2, 300000);
+    CHECK(b.done(copCar));
+    b.select(bridge);
+    a.next(0);
+    b.landed(3099);
+    b.action(logOne);
+    CHECK(!b.value(bridge));
+    b.landed(3100);
+    b.action(logOne);
+    b.action(logOne);
+    CHECK(b.value(bridge) == 1);
+    a.s.driverVehicle = {};
+    a.next(0);
+    CHECK(!b.value(bridge));
+    b.select(swimmer);
+    a.s.swimming = true;
+    a.next(0);
+    for (int i = 0; i < 10; ++i) { a.s.pos.x += .5f; a.next(0); }
+    CHECK(b.value(swimmer) == 5);
+    a.s.pos.x += 500;
+    a.next(0);
+    CHECK(b.value(swimmer) == 5);
+    b.select(footTravel);
+    a.s.swimming = false;
+    a.next(0);
+    a.s.pos.x += 1;
+    a.next(0);
+    CHECK(b.value(footTravel) == 1);
+    a.s.day++;
+    a.next(0);
+    CHECK(!b.value(footTravel));
+    b.select(cyclist);
+    a.s.driverVehicle = {66, 77};
+    a.s.bike = true;
+    a.next(0);
+    b.action(restartRun);
+    a.s.pos.x += 3;
+    a.next(0);
+    CHECK(b.value(cyclist) == 3);
+    b.select(wheelie);
+    a.s.speedMps = 30;
+    a.next(0);
+    b.action(restartRun);
+    b.action(logOne);
+    CHECK(!b.done(wheelie));
+    for (int i = 0; i < 135; ++i) { a.s.pos.x += 3; a.next(0); }
+    b.action(logOne);
+    CHECK(b.done(wheelie));
+    b.select(copTow);
+    a.next(0);
+    b.action(restartRun);
+    a.s.speedMps = 0;
+    a.advance(0, 1000);
+    CHECK(!b.active() && !b.done(copTow));
+    b.select(128);
+    b.action(restartRun);
+    a.next(0);
+    a.advance(0, 60000);
+    b.action(restartRun);
+    a.advance(0, 60000);
+    CHECK(b.value(128) == 1 && !b.active());
+    std::puts("PASS  daily rollover, damage, reload, cop vehicle continuity, jump confirmation, travel filters");
+}
 void files() {
     fs::create_directories(L"build/sim");
     fs::current_path(L"build/sim");
@@ -281,6 +436,25 @@ void files() {
     reload.pin(jumps, true);
     three.save(reload);
     CHECK(fs::file_size("records/records.dat") == 3);
+    Story b;
+    Store saved;
+    saved.open(L"journal", b.c.profile, &b.c.book);
+    b.c.book.select(131);
+    b.c.book.action(logOne);
+    b.c.book.select(0);
+    b.c.book.action(logOne);
+    saved.save(b.c);
+    Coach reopened;
+    saved.open(L"journal", reopened.profile, &reopened.book);
+    CHECK(saved.writable() && reopened.book.focus() == 0 && reopened.book.value(131) == 1);
+    CHECK(!reopened.book.value(0) && reopened.book.bestText() == "Best  1");
+    std::ofstream("journal/challenges.dat", std::ios::binary) << "bad";
+    saved.open(L"journal", reopened.profile, &reopened.book);
+    CHECK(!saved.writable());
+    reopened.book.action(logOne);
+    reopened.pin(tour, true);
+    saved.save(reopened);
+    CHECK(fs::file_size("journal/challenges.dat") == 3 && fs::file_size("journal/records.dat") == 132);
     std::puts("PASS  record round trip, locked destination, damaged file preservation");
 }
 } // namespace
@@ -291,6 +465,8 @@ int main() {
     escapeTests();
     practiceTests();
     activities();
+    catalogTests();
+    guardTests();
     files();
     integration();
     std::puts("All Challenge Coach checks passed.");

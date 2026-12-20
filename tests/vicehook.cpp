@@ -45,8 +45,17 @@ uint64_t* nativeCall() {
     case 0x20D007B80AB8D37F: put(sim.fade); break;
     case 0x26A8372BB81C7A4F: put(sim.index); break;
     case 0xF6740262543ACD06:
-        CHECK(argc == 1 && args[0] == static_cast<uint32_t>(sim.index));
-        put(sim.wanted); break;
+        if (argc == 1) {
+            CHECK(args[0] == static_cast<uint32_t>(sim.index));
+            put(sim.byIndex);
+        } else {
+            CHECK(argc == 2 && args[0] == sim.ped.a && args[1] == sim.ped.b);
+            put(sim.wanted);
+        }
+        break;
+    case 0xB7E09B7422A029FE:
+        CHECK(argc == 2 && args[0] == sim.ped.a && args[1] == sim.ped.b);
+        put(sim.score); break;
     case 0x6C660BB25792A0F9: CHECK(argc == 3); put(sim.pos); break;
     case 0x4C80A64DFE011982: put(!sim.car.valid()); break;
     case 0xE2DA35F466854298: CHECK(argc == 5); put(sim.car.valid()); break;
@@ -57,6 +66,24 @@ uint64_t* nativeCall() {
     case 0xB68DFF497791C813: put(sim.air); break;
     case 0xD69AB11FF2A2EE6A: put(!sim.air); break;
     case 0x53BB98DC221A3EDA: put(sim.wet); break;
+    case 0x3ABB7F5A20D02869: put(sim.day); break;
+    case 0x86154E53D2BB1703: put(6); break;
+    case 0x158C3F087DC97878: CHECK(argc == 2); put(sim.health); break;
+    case 0xED6A4B3D621CD89C: CHECK(argc == 2); put(sim.swimming); break;
+    case 0x94C74948338D2A83: CHECK(argc == 2); put(sim.bike); break;
+    case 0x5ACC207E04945AEF: CHECK(argc == 2 && args[0] == sim.car.a); put(sim.speed); break;
+    case 0x739BA6AEDB4EFF39: CHECK(argc == 2); put(sim.reloading); break;
+    case 0x5F709C16F2C4A451: CHECK(argc == 3); put(sim.height); break;
+    case 0x0E3B205C046D5EFD: CHECK(argc == 2); put(sim.falling); break;
+    case 0xF0E3EDFF82317425: CHECK(argc == 2); put(sim.freefall); break;
+    case 0x37FD10C1898043D5: {
+        CHECK(argc == 2 && !(args[0] % 16) && !(args[1] % 16));
+        auto* id = reinterpret_cast<const uint64_t*>(args[0]);
+        CHECK(id[0] == 0xf910bc27 && id[1] == 0xb3634b85 && !id[2] && !id[3]);
+        *reinterpret_cast<int64_t*>(args[1]) = sim.checking;
+        put(sim.checking >= 0);
+        break;
+    }
     case 0xBE5526B5EF621C25: put(sim.overturned); break;
     default: CHECK(false); // reject any other native, including writes
     }
