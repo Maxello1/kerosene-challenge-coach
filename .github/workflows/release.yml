@@ -2,33 +2,41 @@ name: Publish Challenge Coach
 on:
   push:
     tags: ['v*.*.*']
+    branches: [main]
+    paths: ['release/current']
 permissions:
   contents: write
 jobs:
   publish:
+    if: github.repository == 'Maxello1/kerosene-challenge-coach'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify the tested Windows package
         working-directory: release
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          zip="ChallengeCoach-$GITHUB_REF_NAME.zip"
-          test "$(jq -r .version ../workshop/workshop.json)" = "${GITHUB_REF_NAME#v}"
+          version="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then version="$(cat current)"; fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          zip="ChallengeCoach-$version.zip"
+          git diff --exit-code "refs/tags/$version" HEAD -- "$zip" "$zip.sha256" notes.md ../workshop/workshop.json
+          test "$(jq -r .version ../workshop/workshop.json)" = "${version#v}"
           test "$(sha256sum "$zip")" = "$(cat "$zip.sha256")"
           unzip -tq "$zip"
           test "$(unzip -Z1 "$zip" | grep '^mods/')" = "mods/ChallengeCoach.asi"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish the exact archive from this tag
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip="ChallengeCoach-$GITHUB_REF_NAME.zip"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+          zip="ChallengeCoach-$VERSION.zip"
+          gh release create "$VERSION" "$zip" "$zip.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Challenge Coach $GITHUB_REF_NAME" --notes-file notes.md
+            --title "Challenge Coach $VERSION" --notes-file notes.md
